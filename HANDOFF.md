@@ -106,3 +106,11 @@ Tekshiruv natijasi `npm.cmd test` 9/9, `npm.cmd run e2e` PASS, `npm.cmd run buil
 Mahalliy preview `http://127.0.0.1:3000/`, admin `http://127.0.0.1:3000/admin`.
 Keyingi sessiya `TODO.md` dagi xarita, Telegram, combo, QR, feedback, production hosting
 va authentic photography ishlaridan davom etadi.
+
+## Release ma’lumotlari
+
+- Branch: `release/qaroqchi-pizza-v2`
+- Commit: `8d516c0847e09e4306ed7c2cef0836bef3ead195`
+- Remote: `https://github.com/mirzobek1204/qaroqchi_pizza_menu/tree/release/qaroqchi-pizza-v2`
+- PR uchun GitHub taklif qilgan manzil: `https://github.com/mirzobek1204/qaroqchi_pizza_menu/pull/new/release/qaroqchi-pizza-v2`
+- `gh` CLI bu muhitda o‘rnatilmagani sabab PR avtomatik yaratilmagan.

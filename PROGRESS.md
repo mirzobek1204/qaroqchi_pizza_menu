@@ -35,3 +35,9 @@ API 8/8. E2E birinchi tekshiruvda statistikani juda erta o‘qidi. Panel javobin
 - Narxsiz Coca-Cola / Fanta / Sprite hamda Energetik Ichimliklar customer menu API’dan yashirildi. Admin katalogi va database yozuvlari saqlanadi.
 - PWA manifest, service worker, versioned static cache va offline status xabari qo‘shildi. API, auth, SSE, buyurtma hisoblari va SQLite o‘zgartirilmadi.
 - `npm.cmd test` 9/9, `npm.cmd run e2e` barcha mavjud responsive va order/audio oqimlari bilan o‘tdi. `npm.cmd run build` va JS syntax checks o‘tdi.
+
+## Release
+
+- `release/qaroqchi-pizza-v2` GitHub branchi push qilindi.
+- Verified remote SHA `8d516c0847e09e4306ed7c2cef0836bef3ead195`.
+- PR yaratish URL’i GitHub tomonidan berildi, lekin `gh` CLI mavjud emas.
