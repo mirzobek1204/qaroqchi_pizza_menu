@@ -372,6 +372,7 @@ function updateRows(o) {
   }
 }
 async function delta(event) {
+  if (page === "archive" && event.kind === "menu") await loadArchive();
   const received = performance.timeOrigin + performance.now();
   const session = version;
   revision++;
@@ -477,7 +478,7 @@ async function fetchCatalog() {
     } else $("#content").replaceChildren(...temp.children);
   }
 }
-async function refresh() {
+async function refresh(afterLogin = false) {
   const session = version,
     rev = revision;
   try {
@@ -509,7 +510,9 @@ async function refresh() {
   } catch (e) {
     if (e.status === 401 || !audio) {
       signOut(false);
-      if (e.status !== 401) failure(e);
+      if (e.status === 401 && afterLogin === true)
+        toast("Sessiya saqlanmadi. Cookie ruxsatini tekshiring.");
+      else if (e.status !== 401) failure(e);
     } else health(false);
   }
 }

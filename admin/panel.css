@@ -1027,3 +1027,24 @@ dialog input[type="range"] {
     grid-row: 1;
   }
 }
+#selection {
+  max-height: 50dvh;
+  overflow: auto;
+}
+#selection input {
+  width: 20px;
+  flex: none;
+}
+#selection span,
+#versions p {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#archive .row {
+  flex-wrap: wrap;
+}
+#archive,
+#android {
+  max-width: 720px;
+  margin: auto;
+}

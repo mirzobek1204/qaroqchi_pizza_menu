@@ -353,6 +353,9 @@ async function list(query = {}) {
     query,
     "c.created_at",
   );
+  where.push(
+    "NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='customers' AND ar.subject=c.id)",
+  );
   if (query.q) {
     const term =
       "%" + require("./settings").str(query.q, 90).toLowerCase() + "%";

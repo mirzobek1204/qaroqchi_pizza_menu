@@ -131,6 +131,15 @@ else
       maxAge: "30d",
     }),
   );
+// Keep authenticated data, uploads and live streams outside static compression.
+const compress = require("compression")({ threshold: 1024 });
+app.use((req, res, next) =>
+  req.path === "/api/menu" ||
+  (/[.](?:js|css|svg)$/.test(req.path) && !req.path.startsWith("/api/")) ||
+  ["/", "/admin"].includes(req.path)
+    ? compress(req, res, next)
+    : next(),
+);
 app.get("/admin", (req, res) =>
   res.sendFile(path.resolve(__dirname, "../admin/index.html")),
 );
@@ -295,7 +304,11 @@ app.post(
 );
 app.get(
   "/api/customer/me",
-  wrap(auth.guest),
+  // The parallel menu request owns the first guest cookie.
+  wrap(async (req, res, next) => {
+    await customer.attach(req);
+    next();
+  }),
   wrap(async (req, res) =>
     res.json({
       otpRules: customer.otpRules,
@@ -327,6 +340,7 @@ app.post(
 );
 app.post("/api/admin/login", limit(10, 600000), wrap(auth.login));
 app.use("/api/admin", wrap(auth.guard));
+require("./routes/management")(app, wrap, limit);
 app.post(
   "/api/admin/logout",
   (req, res, next) => {
@@ -472,6 +486,8 @@ app.use("/api", (req, res) => res.status(404).json({ error: "Topilmadi" }));
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const status = err.status || 500;
+  if (req.path === "/api/admin/login")
+    console.warn("Admin login rejected", status);
   if (status >= 500) console.error("Server xatosi", err.code || err.name);
   res.status(status).json({
     error: err.safe

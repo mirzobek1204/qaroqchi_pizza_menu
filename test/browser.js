@@ -126,6 +126,7 @@ async function run() {
     assert.equal(await shop.locator(".line").count(), 2);
     await shop.selectOption('[data-item="0"]', "2");
     await shop.fill("[name=address]", "Sinov ko‘chasi, 19");
+    await shop.click("#checkout summary");
     await shop.fill("[name=name]", "Sinov");
     await shop.fill("[name=phone]", "+998 12");
     await click(shop, "qty:0:1");

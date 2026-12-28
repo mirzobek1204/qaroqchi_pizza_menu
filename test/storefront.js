@@ -87,7 +87,7 @@ async function main() {
         const hero = await p.locator("#hero").boundingBox(),
           cat = await p.locator("#cats button").first().boundingBox();
         assert.ok(
-          hero.height >= 220 && hero.height <= 280,
+          hero.height >= 340 && hero.height <= 470,
           width + " hero " + hero.height,
         );
         assert.ok(
@@ -120,7 +120,10 @@ async function main() {
           .first()
           .evaluate((el) => el === document.activeElement),
       );
-      await click("location");
+      if (!(await p.locator(".badge:not([hidden])").count()))
+        await click("add:1");
+      await click("cart");
+      await click("map-location");
       await fits("address " + width);
       await click("expand-map");
       await fits("fullscreen " + width);
@@ -150,7 +153,10 @@ async function main() {
     await fits("200% login");
     await click("close");
     await p.evaluate(() => (document.documentElement.style.fontSize = ""));
-    await click("location");
+    if (!(await p.locator(".badge:not([hidden])").count()))
+      await click("add:1");
+    await click("cart");
+    await click("map-location");
     for (const code of [1, 2, 3]) {
       await p.evaluate(
         (code) =>
@@ -181,6 +187,8 @@ async function main() {
     await p.waitForTimeout(450);
     assert.match(await p.inputValue("[name=address]"), /Qo‘lda/);
     await click("confirm-location");
+    await click("remove:0");
+    await click("close");
     for (const item of menu.products[0].sizes) {
       await click("size:1:" + item.id);
       assert.equal(

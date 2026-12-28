@@ -4,7 +4,7 @@ async function build() {
   require("./alarms")();
   const dest = "public/assets/";
   const names =
-    "map-pin search heart shopping-bag user-round users chevron-down chevron-right chevron-left plus minus x trash-2 arrow-right phone clock-3 bike store navigation circle-check check clipboard-list layout-grid pizza settings bell bell-ring volume-2 volume-x log-out chart-no-axes-column tag pen-line eye eye-off archive rotate-ccw star crown flame package-check banknote timer truck circle-x receipt-text badge-percent sliders-horizontal cooking-pot compass utensils menu refresh-cw upload lock-keyhole copy map send camera arrow-up chef-hat badge-check qr-code maximize minimize locate-fixed panel-left printer download".split(
+    "map-pin search heart shopping-bag user-round users chevron-down chevron-right chevron-left plus minus x trash-2 arrow-right phone clock-3 bike store navigation circle-check check clipboard-list layout-grid pizza settings bell bell-ring volume-2 volume-x log-out chart-no-axes-column tag pen-line eye eye-off archive rotate-ccw star crown flame package-check banknote timer truck circle-x receipt-text badge-percent sliders-horizontal cooking-pot compass utensils menu refresh-cw upload lock-keyhole copy map send camera arrow-up chef-hat badge-check qr-code maximize minimize locate-fixed panel-left printer download smartphone".split(
       " ",
     );
   const symbols = names.map(

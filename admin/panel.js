@@ -21,6 +21,8 @@ const tabs = {
   reviews: ["Sharhlar", "star"],
   reports: ["Hisobotlar", "chart-no-axes-column"],
   settings: ["Sozlamalar", "settings"],
+  archive: ["Arxiv", "trash-2"],
+  android: ["Android ilova", "smartphone"],
 };
 const tab = (id, [label, i]) =>
   btn(
@@ -71,7 +73,7 @@ function signOut(broadcast) {
   delete $("#pending").dataset.ids;
   document.title = "Qaroqchi Pizza · Kirish";
   $("#login").innerHTML =
-    `<form id="auth" class="box stack">${brand}<h2>Boshqaruv paneli</h2>${field("username", "Login", "", 'autocomplete="username" required')}<label class="password-field">Parol<div class="password-wrap"><input name="password" type="password" autocomplete="current-password" required><span class="plain password-toggle" role="button" tabindex="0" aria-label="Parolni ko‘rsatish">${icon("eye", 19)}</span></div></label>${submit("Kirish")}<a href="/">Menyuga qaytish</a></form>`;
+    `<form id="auth" class="box stack">${brand}<h2>Boshqaruv paneli</h2>${field("username", "Login", "", 'autocomplete="username" autocapitalize="none" spellcheck="false" required')}<label class="password-field">Parol<div class="password-wrap"><input name="password" type="password" autocomplete="current-password" required><span class="plain password-toggle" role="button" tabindex="0" aria-label="Parolni ko‘rsatish">${icon("eye", 19)}</span></div></label>${submit("Kirish")}<a href="/">Menyuga qaytish</a></form>`;
   const passwordInput = $("[name=password]", $("#login"));
   const passwordToggle = $(".password-toggle", $("#login"));
   passwordToggle?.addEventListener("click", () => {
@@ -326,6 +328,8 @@ function draw() {
     home: dashboard,
     orders: ordersView,
     settings: settingsView,
+    archive: archivePage,
+    android: androidPage,
     menu: menuView,
     promo: promos,
     customers: customerView,
@@ -333,6 +337,8 @@ function draw() {
     reviews: reviewView,
     reports: reportsView,
   }[page]();
+  if (page === "archive") loadArchive().catch(failure);
+  if (page === "android") loadAndroid().catch(failure);
   drawer(false);
   if ($("#chart")) report();
   if (page === "menu") filterProducts();
@@ -392,7 +398,10 @@ actions(async (a, x, y, b) => {
           .join("") || "<p>Buyurtma yo‘q</p>"
       }</div>`,
     );
-  if (a === "revoke" && confirm("Mijozning barcha sessiyalari tugatilsinmi?")) {
+  if (
+    a === "revoke" &&
+    (await ask("Mijozning barcha sessiyalari tugatilsinmi?", "Ha, tugatish"))
+  ) {
     await api("admin/customers/" + x + "/revoke", {});
     toast("Sessiyalar tugatildi");
   }
@@ -473,7 +482,10 @@ actions(async (a, x, y, b) => {
   }
   if (
     a === "archive" &&
-    confirm(showArchive ? "Taom tiklansinmi?" : "Arxivga olinsinmi?")
+    (await ask(
+      showArchive ? "Taom tiklansinmi?" : "Arxivga olinsinmi?",
+      showArchive ? "Tiklash" : "Arxivlash",
+    ))
   )
     await change({ action: "archive", id: +x });
   if (a === "stop") {
@@ -492,15 +504,24 @@ actions(async (a, x, y, b) => {
         "PIZZA" + Math.random().toString(36).slice(2, 7).toUpperCase();
   }
   if (a === "duplicate") {
-    const code = prompt(
-      "Yangi kod",
-      "PIZZA" + Math.random().toString(36).slice(2, 7).toUpperCase(),
+    sheet(
+      '<form id="dup-code" class="stack" data-id="' +
+        Number(x) +
+        '">' +
+        field(
+          "code",
+          "Yangi kod",
+          "PIZZA" + Math.random().toString(36).slice(2, 7).toUpperCase(),
+          "required maxlength=24",
+        ) +
+        submit() +
+        "</form>",
     );
-    if (code) await change({ action: "promo-duplicate", id: +x, code });
   }
   if (
     a === "pause" ||
-    (a === "promo-archive" && confirm("Promokod arxivlansinmi?"))
+    (a === "promo-archive" &&
+      (await ask("Promokod arxivlansinmi?", "Arxivlash")))
   ) {
     await change({
       action: a === "pause" ? "promo-pause" : "promo-archive",
@@ -509,8 +530,16 @@ actions(async (a, x, y, b) => {
   }
   if (a === "edit") productForm(x);
   if (a === "categories") categories();
-  if (a === "deletecat" && confirm("Bo‘sh toifa o‘chirilsinmi?")) {
-    await change({ action: "category", id: +x, remove: true });
+  if (
+    a === "deletecat" &&
+    (await ask("Bo‘sh toifa arxivlansinmi?", "Arxivlash"))
+  ) {
+    await api("admin/archive", {
+      action: "archive",
+      kind: "categories",
+      ids: [+x],
+    });
+    await updateCatalog(true);
     categories();
   }
   if (a === "drop") b.parentElement.remove();
@@ -583,9 +612,11 @@ document.addEventListener("submit", async (e) => {
   if (button) button.disabled = true;
   try {
     if (f.id === "auth") {
-      await api("admin/login", v);
-      return await refresh();
+      await api("admin/login", { ...v, username: v.username.trim() });
+      return await refresh(true);
     }
+    if (f.id === "dup-code")
+      await change({ action: "promo-duplicate", id, code: v.code });
     if (f.id === "product") {
       const sizes = $$(".variant", f).map((el) => ({
         id: +el.dataset.id,

@@ -2,6 +2,21 @@ const store = require("./sqlite");
 const { db } = store;
 module.exports = function migrate() {
   store.init();
+  if (
+    !db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='archive_entries'",
+      )
+      .get()
+  )
+    store.tx(() =>
+      db.exec(
+        require("node:fs").readFileSync(
+          require("node:path").join(__dirname, "migrations/003.sql"),
+          "utf8",
+        ),
+      ),
+    );
   store.tx(() => {
     const has = (k) => db.prepare("SELECT 1 FROM settings WHERE key=?").get(k);
     if (!has("platform_v2")) {

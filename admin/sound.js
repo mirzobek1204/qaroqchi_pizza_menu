@@ -6,7 +6,13 @@ const tones = {
 };
 function alerts(render) {
   const interval = 3000,
-    channel = new BroadcastChannel("qp-admin"),
+    channel = (() => {
+      try {
+        return new BroadcastChannel("qp-admin");
+      } catch {
+        return { postMessage() {}, close() {} };
+      }
+    })(),
     clips = new Map(),
     loading = new Map();
   let ctx,

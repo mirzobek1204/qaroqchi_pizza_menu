@@ -44,6 +44,11 @@ function addressData() {
 }
 // Drafts stay in memory until the customer explicitly saves an address.
 useAddress(read("saved-address", null));
+const savedContact = read("guest-contact", null);
+if (savedContact) {
+  draft.name = savedContact.name;
+  draft.phone = savedContact.phone;
+}
 let stopEvents,
   loginPhone = "",
   loginName = "",
@@ -87,7 +92,7 @@ const nav = (a, i, l) =>
     l,
   );
 const wordmark =
-  '<a class="brand" href="/" aria-label="Qaroqchi Pizza"><img src="/assets/logo.webp" width="54" height="54" alt=""><span>QAROQCHI<em>PIZZA</em></span></a>';
+  '<a class="brand" href="/" aria-label="Qaroqchi Pizza"><img src="/assets/logo.webp" width="54" height="54" alt=""><span>Qaroqchi <em>Pizza</em></span></a>';
 function topbar() {
   const phone = r.phones[0];
   $("#top").innerHTML =
@@ -96,14 +101,6 @@ function topbar() {
     (phone
       ? `<a href="tel:${esc(phone.replace(/\s/g, ""))}" class="btn primary phone">${icon("phone", 16)}${esc(phone)}</a>`
       : "") +
-    btn(
-      "location",
-      icon("map-pin") +
-        '<span><small>Yetkazish manzili</small><b id="address"></b></span>' +
-        icon("chevron-down", 15),
-      "plain location",
-    ) +
-    `<label class="search">${icon("search", 18)}<input type="search" id="search" placeholder="Taom izlash" aria-label="Taom izlash" value="${esc(query)}"></label>` +
     btn("favorites", icon("heart"), "round hearts", "Sevimlilar") +
     nav("orders", "clipboard-list", "Buyurtmalar") +
     nav("profile", "user-round", customerSession ? "Profilim" : "Kirish") +
@@ -118,7 +115,7 @@ function topbar() {
     cat = 0;
     onlyFav = false;
     render();
-    window.scrollTo(0, 0);
+    if (query) showCategories();
   };
 }
 let otpRules = { resend: 60, lifetime: 180 };
@@ -218,6 +215,7 @@ async function refreshCustomer() {
       draft.comment = "";
       loginPhone = loginName = "";
     }
+    if (customerSession) useAddress(customerSession.addresses?.[0]);
     if (menu) {
       topbar();
       render();
@@ -264,10 +262,6 @@ function updateBadge() {
     b.textContent = cart.reduce((n, x) => n + x.qty, 0);
     b.hidden = !cart.length;
   }
-  $("#address").textContent =
-    draft.mode === "pickup"
-      ? "Olib ketish"
-      : draft.address || "Manzilni tanlang";
 }
 function featured(p) {
   return btn(
@@ -448,17 +442,15 @@ function render() {
     : "";
   $("#showcase").hidden = !!(query || onlyFav);
   $(".hero-cta").disabled = false;
-  $("#cats").innerHTML =
-    btn("cat:0", icon("layout-grid", 18) + "Barchasi", !cat ? "primary" : "") +
-    menu.categories
-      .map((c) =>
-        btn(
-          "cat:" + c.id,
-          photo(products.find((p) => p.category_id === c.id)) + esc(c.name),
-          "category-card " + (cat === c.id ? "primary" : ""),
-        ),
-      )
-      .join("");
+  $("#cats").innerHTML = menu.categories
+    .map((c) =>
+      btn(
+        "cat:" + c.id,
+        photo(products.find((p) => p.category_id === c.id)) + esc(c.name),
+        "category-card " + (cat === c.id ? "primary" : ""),
+      ),
+    )
+    .join("");
   const norm = (s) => s.toLowerCase().replace(/[‘’'`]/g, "");
   const list = products.filter(
     (p) =>
@@ -631,16 +623,16 @@ function field(key, label, max, attrs = "") {
   return `<label>${label}<input name="${key}" value="${esc(draft[key])}" maxlength="${max}" ${attrs}></label>`;
 }
 function locationFields() {
-  return `<div class="sizes">${btn("mode:delivery", icon("bike", 18) + "Yetkazish", draft.mode === "delivery" ? "active" : "", "", r.delivery ? "" : "disabled")}${btn("mode:pickup", icon("store", 18) + "Olib ketish", draft.mode === "pickup" ? "active" : "", "", r.pickup ? "" : "disabled")}</div>${draft.mode === "delivery" ? `${savedAddresses()}<div class="location-summary">${icon("map-pin", 18)}<span><b>${esc(draft.address || "Manzil tanlanmagan")}</b><small>${draft.lat != null ? `Koordinata: ${Number(draft.lat).toFixed(5)}, ${Number(draft.lng).toFixed(5)}` : "Xaritadan nuqta tanlang yoki manzilni yozing"}</small></span></div>${btn("map-location", icon("map", 18) + (draft.address ? "Manzilni o‘zgartirish" : "Xaritada tanlash"), "light full")}${field("address", "Manzil", 250, 'required minlength="4" autocomplete="street-address"')}${field("entrance", "Kirish yo‘lagi", 100)}${field("apartment", "Uy yoki xonadon raqami", 40, 'autocomplete="address-line2"')}${field("landmark", "Mo‘ljal", 160, 'autocomplete="off"')}` : '<div class="location-summary">' + icon("store", 18) + "<span><b>" + esc(r.name) + "</b><small>" + esc(r.address) + "</small></span></div>"}`;
+  return `<div class="sizes">${btn("mode:delivery", icon("bike", 18) + "Yetkazish", draft.mode === "delivery" ? "active" : "", "", r.delivery ? "" : "disabled")}${btn("mode:pickup", icon("store", 18) + "Olib ketish", draft.mode === "pickup" ? "active" : "", "", r.pickup ? "" : "disabled")}</div>${draft.mode === "delivery" ? `${savedAddresses()}<div class="row address-pick">${field("address", "Yetkazish manzili", 250, 'required minlength="4" autocomplete="street-address" placeholder="Ko‘cha va uy raqami"')}${btn("map-location", icon("map", 18) + " Xarita", "light")}</div><div class="location-summary" ${draft.lat == null ? "hidden" : ""}><span><b>Tanlangan nuqta</b><small>${draft.lat != null ? Number(draft.lat).toFixed(5) + ", " + Number(draft.lng).toFixed(5) : ""}</small></span></div>` : '<div class="location-summary">' + icon("store", 18) + "<span><b>" + esc(r.name) + "</b><small>" + esc(r.address) + "</small></span></div>"}`;
 }
-let checkoutMap, checkoutRoot, editing, editorFrom;
+let editing, editorFrom;
 let disposeEditor;
 function clearMaps() {
   disposeEditor?.();
   disposeEditor = null;
-  checkoutMap?.destroy();
+
   locationMap?.destroy();
-  checkoutMap = locationMap = checkoutRoot = null;
+  locationMap = null;
 }
 let locationMap;
 let locationReturnToCart = false;
@@ -696,9 +688,11 @@ function openLocationEditor() {
   QaroqchiMaps.config().then((c) => {
     if (!root.isConnected) return;
     config = c;
+    $("#place-form").hidden = !c.search;
+    if (!c.search) address.placeholder = "Ko‘cha va uy yoki xaritada nuqta";
     message(
       !c.search
-        ? "Qidiruv mavjud emas. Manzilni qo‘lda kiriting."
+        ? "Xaritada uyingizni bosing yoki manzilni yozing."
         : c.simulation
           ? "«Sinov» yoki «Namuna» deb yozing."
           : "Beruniy va yaqin hududlar",
@@ -837,6 +831,7 @@ function openLocationEditor() {
     locationMap = QaroqchiMaps.mount(root, {
       coords: coords(),
       editable: true,
+      zoom: editing.lat == null ? 15 : 18,
       openFreeMap,
       onChange: pin,
       onYandex: () => {
@@ -913,22 +908,6 @@ function openLocationEditor() {
     );
   };
 }
-function mountCheckoutMap() {
-  const root = $("#checkout-map", dialog);
-  if (!root) {
-    clearMaps();
-    return;
-  }
-  if (checkoutRoot && checkoutMap) {
-    root.replaceWith(checkoutRoot);
-    return;
-  }
-  checkoutRoot = root;
-  checkoutMap = QaroqchiMaps.mount(root, {
-    coords: [draft.lng, draft.lat],
-    editable: false,
-  });
-}
 function drawCart() {
   view = "cart";
   const { items, sub, discount, fee, total, active } = totals();
@@ -936,10 +915,17 @@ function drawCart() {
   const blocked =
     r.reason || minimum || !r[draft.mode] || items.some((x) => x.invalid);
   sheet(
-    `<h2>Savat</h2>${!items.length ? empty("Savat bo‘sh") : `<form id="checkout" class="stack">${btn("clear", "Savatni bo‘shatish", "plain red clear")}${items.map(({ p, s, qty, price, invalid }, i) => `<div class="line row">${p ? photo(p) : ""}<div class="grow stack"><div class="between"><b>${esc(p?.name || "Mavjud emas")}</b>${btn("remove:" + i, icon("trash-2", 18), "plain red", "Olib tashlash")}</div>${invalid ? '<span class="red">Mavjud emas</span>' : `<small>1 dona · ${money(price)}</small>`}${p && (p.sizes.length > 1 || (!s && p.sizes.length)) ? `<select aria-label="O‘lcham" data-item="${i}">${!s ? "<option disabled selected>O‘lchamni tanlang</option>" : ""}${p.sizes.map((z) => `<option value="${z.id}" ${z === s ? "selected" : ""}>${esc(z.label)}</option>`).join("")}</select>` : esc(s?.label)}<div class="between">${counter(qty, i)}<b>${s ? money(price * qty) : "—"}</b></div></div></div>`).join("")}<h3>Buyurtma ma’lumotlari</h3>${draft.mode === "delivery" && r.deliveryMinutes ? `<small>Yetkazish vaqti · ${r.deliveryMinutes} daqiqa</small>` : ""}${r.minutes ? "<small>Tayyorlash vaqti · " + r.minutes + " daqiqa</small>" : ""}${draft.mode === "delivery" && draft.lat != null ? '<div id="checkout-map" class="map-preview"><div class="map-loading">Xarita tayyorlanmoqda…</div></div>' : ""}${locationFields()}${field("name", "Ismingiz", 70, 'required minlength="2" autocomplete="name"')}${field("phone", "Telefon raqami", 24, 'required type="tel" autocomplete="tel"')}${field("comment", "Izoh", 500)}<label>To‘lov usuli<select name="payment"><option value="naqd">Naqd pul</option></select></label><div class="row"><input name="code" maxlength="24" aria-label="Promokod" placeholder="Promokod" value="${esc(promo?.code || draft.code)}">${btn("promo", promo ? "Bekor qilish" : "Qo‘llash")}</div>${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full" ${blocked || busy ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : "Buyurtma berish"} · ${money(total)}</button></div></form>`}`,
+    `<h2>Savat</h2>${
+      !items.length
+        ? empty("Savat bo‘sh")
+        : `<form id="checkout" class="stack">${btn("clear", "Savatni bo‘shatish", "plain red clear")}${items.map(({ p, s, qty, price, invalid }, i) => `<div class="line row">${p ? photo(p) : ""}<div class="grow stack"><div class="between"><b>${esc(p?.name || "Mavjud emas")}</b>${btn("remove:" + i, icon("trash-2", 18), "plain red", "Olib tashlash")}</div>${invalid ? '<span class="red">Mavjud emas</span>' : `<small>1 dona · ${money(price)}</small>`}${p && (p.sizes.length > 1 || (!s && p.sizes.length)) ? `<select aria-label="O‘lcham" data-item="${i}">${!s ? "<option disabled selected>O‘lchamni tanlang</option>" : ""}${p.sizes.map((z) => `<option value="${z.id}" ${z === s ? "selected" : ""}>${esc(z.label)}</option>`).join("")}</select>` : esc(s?.label)}<div class="between">${counter(qty, i)}<b>${s ? money(price * qty) : "—"}</b></div></div></div>`).join("")}${locationFields()}${field("phone", "Telefon raqami", 24, 'required type="tel" autocomplete="tel" inputmode="tel"')}
+${!customerSession ? '<label class="row remember"><input type="checkbox" name="remember" ' + (draft.remember ? "checked" : "") + "> Ma’lumotlarni shu qurilmada saqlash</label>" : ""}
+<details ${promo || draft.code || draft.comment || (draft.name && !customerSession) ? "open" : ""}><summary>Izoh, ism yoki promokod qo‘shish</summary><div class="stack">
+${field("name", "Ism (ixtiyoriy)", 70, 'autocomplete="name"')}${field("comment", "Mo‘ljal yoki izoh", 500)}
+<div class="row"><input name="code" maxlength="24" aria-label="Promokod" placeholder="Promokod" value="${esc(promo?.code || draft.code)}">${btn("promo", promo ? "Bekor qilish" : "Qo‘llash")}</div></div></details><small>Naqd to‘lov</small>${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full" ${blocked || busy ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : "Buyurtma berish"} · ${money(total)}</button></div></form>`
+    }`,
     "bottom-sheet drawer cart-sheet",
   );
-  mountCheckoutMap();
 }
 const finished = (o) => ["done", "cancelled", "rejected"].includes(o.status);
 function progress(o) {
@@ -1062,10 +1048,14 @@ dialog.addEventListener("input", (e) => {
   }
   const name = e.target.name;
   if (name && e.target.form?.id === "checkout") {
+    if (name === "remember") {
+      draft.remember = e.target.checked;
+      return;
+    }
     draft[name] = e.target.value;
     if (name === "address") {
-      $(".location-summary b", dialog).textContent =
-        draft.address || "Manzil tanlanmagan";
+      $(".location-summary", dialog).hidden = true;
+      draft.entrance = draft.apartment = draft.landmark = "";
       if (draft.lat != null) {
         draft.lat = draft.lng = null;
         $(".location-summary small", dialog).textContent =
@@ -1119,6 +1109,8 @@ dialog.addEventListener("submit", async (e) => {
     try {
       if (f.id === "customer-phone") {
         loginPhone = f.customer_phone.value.replace(/\s/g, "");
+        if (/^\d{9}$/.test(draft.phone.trim()))
+          draft.phone = "+998" + draft.phone.trim();
         if (!/^\+998[1-9]\d{8}$/.test(loginPhone)) {
           $("#phone-error").textContent = "Masalan, +998 90 123 45 67";
           f.customer_phone.setAttribute("aria-invalid", "true");
@@ -1174,6 +1166,8 @@ dialog.addEventListener("submit", async (e) => {
     drawCart();
     return toast("Promokod muddati tugadi. Summani qayta tekshiring.");
   }
+  if (/^\d{9}$/.test(draft.phone.trim()))
+    draft.phone = "+998" + draft.phone.trim();
   if (!/^\+998[1-9]\d{8}$/.test(draft.phone.replace(/[\s()-]/g, "")))
     return toast("Telefonni +998 XX XXX XX XX shaklida kiriting");
   const { items, active, total } = totals();
@@ -1187,6 +1181,7 @@ dialog.addEventListener("submit", async (e) => {
     return toast("Savatdagi tanlovni tekshiring.");
   const payload = {
     ...draft,
+    name: draft.name.trim().length >= 2 ? draft.name.trim() : "Mehmon",
     items: items.map(({ id, sizeId, qty, price }) => ({
       id,
       sizeId,
@@ -1197,6 +1192,7 @@ dialog.addEventListener("submit", async (e) => {
     promo: active?.code,
   };
   delete payload.code;
+  delete payload.remember;
   if (payload.mode === "pickup") for (const k of addressKeys) delete payload[k];
   const fingerprint = JSON.stringify(payload);
   busy = true;
@@ -1218,6 +1214,11 @@ dialog.addEventListener("submit", async (e) => {
       key = last.digest === digest ? last.key : crypto.randomUUID();
     save("attempt", { key, digest });
     await api("orders", { ...payload, key });
+    if (!customerSession && draft.remember) {
+      save("guest-contact", { name: draft.name, phone: draft.phone });
+      if (draft.mode === "delivery") save("saved-address", addressData());
+    }
+    draft.comment = "";
     cart = [];
     promo = null;
     draft.code = "";
@@ -1257,14 +1258,14 @@ actions(async (a, x, y, b) => {
   if (a === "home" || a === "favorites" || a === "cat") {
     closeSheet();
     onlyFav = a === "favorites" && !onlyFav;
-    cat = a === "cat" ? +x : 0;
+    cat = a === "cat" && !(cat === +x && b.closest("#cats")) ? +x : 0;
     query = "";
     $("#search").value = "";
     render();
     if (a === "cat" || b.closest(".empty")) {
       showCategories();
-      $("#cats .primary").focus({ preventScroll: true });
-      $("#cats .primary").scrollIntoView({
+      $("#cats .primary")?.focus({ preventScroll: true });
+      $("#cats .primary")?.scrollIntoView({
         block: "nearest",
         inline: "center",
       });
@@ -1361,7 +1362,7 @@ actions(async (a, x, y, b) => {
     const touched =
       a === "clear" ? cart.map((item) => by(item.id)) : [by(cart[x].id)];
     if (a === "clear") {
-      if (!confirm("Savat bo‘shatilsinmi?")) return;
+      if (!(await ask("Savat bo‘shatilsinmi?", "Bo‘shatish"))) return;
       cart = [];
       promo = null;
     } else if (
@@ -1376,7 +1377,14 @@ actions(async (a, x, y, b) => {
     dialog.scrollTop = 0;
     await refresh("orders");
   }
-  if (a === "cancel" && confirm("Buyurtma bekor qilinsinmi?")) {
+  if (
+    a === "cancel" &&
+    (await ask(
+      "Buyurtmani bekor qilasizmi?",
+      "Ha, bekor qilish",
+      "Yo‘q, buyurtmani saqlash",
+    ))
+  ) {
     await api("orders/" + x + "/cancel", {});
     await refresh("orders");
   }
@@ -1408,7 +1416,7 @@ actions(async (a, x, y, b) => {
     else closeSheet();
     toast("Manzil tanlandi");
   }
-  if (a === "forget" && confirm("Manzil o‘chirilsinmi?")) {
+  if (a === "forget" && (await ask("Manzil o‘chirilsinmi?", "O‘chirish"))) {
     await accountChange({ action: "remove-address", id: +x });
     b.closest(".row").remove();
     if (!customerSession.addresses.length) $(".saved-list", dialog)?.remove();
@@ -1416,6 +1424,16 @@ actions(async (a, x, y, b) => {
   if (a === "confirm-location") {
     for (const key of ["address", "apartment", "landmark"])
       editing[key] = $("[name=" + key + "]", dialog).value.trim();
+    if (
+      !editing.address &&
+      Number.isFinite(editing.lat) &&
+      Number.isFinite(editing.lng)
+    )
+      editing.address =
+        "Xaritadagi nuqta: " +
+        editing.lat.toFixed(6) +
+        ", " +
+        editing.lng.toFixed(6);
     if (editing.address.length < 4) {
       $("[name=address]", dialog).focus();
       return toast("To‘liq manzilni kiriting");
@@ -1518,7 +1536,7 @@ async function refresh(event = "sync") {
         products = data.products;
         if (!r[draft.mode]) draft.mode = r.delivery ? "delivery" : "pickup";
         if (
-          !$("#search") ||
+          !$("#top .brand") ||
           $("#top .phone")?.textContent.trim() !== r.phones[0]
         )
           topbar();
@@ -1586,9 +1604,10 @@ new MutationObserver(setNavigation).observe(dialog, {
 $("#results").onclick = (e) => {
   if (e.target.dataset.act === "retry") location.reload();
 };
-refreshCustomer()
-  .catch(failure)
-  .finally(async () => {
-    await refresh();
+Promise.all([refreshCustomer().catch(failure), refresh("menu")]).then(
+  async () => {
+    if (menu) render();
+    await refresh("orders");
     stopEvents = connect("", refresh);
-  });
+  },
+);

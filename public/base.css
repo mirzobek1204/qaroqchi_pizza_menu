@@ -521,3 +521,16 @@ input[type="checkbox"] {
     scroll-behavior: auto !important;
   }
 }
+dialog.qp-ask {
+  width: min(370px, 92vw);
+  margin: auto;
+  padding: 24px;
+  border-radius: 22px;
+  text-align: center;
+  inset: 0;
+  height: auto;
+  max-height: 90dvh;
+}
+.qp-ask button {
+  min-height: 48px;
+}

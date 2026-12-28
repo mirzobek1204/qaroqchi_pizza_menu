@@ -67,8 +67,20 @@ async function fromSqlite(file) {
 }
 async function dump(db) {
   const data = await db.tx(async (c) => {
-    await c.query("LOCK TABLE " + tables.join(",") + " IN SHARE MODE");
-    return snapshot(c);
+    const rows = (
+      await c.query("SELECT version FROM schema_migrations ORDER BY version")
+    ).rows;
+    const version = rows.at(-1)?.version;
+    if (![1, 2, 3].includes(version)) throw Error("Unknown schema");
+    const live = tables
+      .filter(
+        (t) =>
+          !["archive_entries", "app_content", "app_checks"].includes(t) ||
+          version >= 3,
+      )
+      .filter((t) => t !== "activity" || version >= 2);
+    await c.query("LOCK TABLE " + live.join(",") + " IN SHARE MODE");
+    return snapshot(c, live);
   });
   const file = localFile("postgres.backup");
   fs.writeFileSync(file, JSON.stringify({ checksum, ...data }), {
@@ -97,6 +109,29 @@ async function main() {
         "SELECT current_setting('server_version_num') AS version",
       );
       console.log("Verified PostgreSQL TLS", result.rows[0].version);
+      const config = await db.query(
+        "SELECT current_database() AS database, to_regclass($1) AS admins,to_regclass($2) AS migrations",
+        [db.schema + ".admins", db.schema + ".schema_migrations"],
+      );
+      const state = config.rows[0];
+      console.log("Database", state.database, "schema", db.schema);
+      if (state.migrations)
+        console.log(
+          "Schema version",
+          (
+            await db.query(
+              "SELECT max(version) AS v FROM " +
+                db.schema +
+                ".schema_migrations",
+            )
+          ).rows[0].v,
+        );
+      if (state.admins)
+        console.log(
+          "Admin accounts",
+          (await db.prepare("SELECT count(*) AS n FROM admins").get()).n,
+        );
+      else console.log("Admin table unavailable in this schema");
     } else if (cmd === "backup") {
       console.log(
         "Verified snapshot saved in data/backups",

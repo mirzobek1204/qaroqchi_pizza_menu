@@ -245,8 +245,8 @@ async function main() {
     await click(a, "close");
     await click(a, "pause:1");
     await a.waitForSelector('.promo-row:has-text("To‘xtatilgan")');
-    a.once("dialog", (d) => d.accept());
     await click(a, "promo-archive:1");
+    await a.click(".qp-ask .primary");
     await a.waitForSelector(".promo-row .cancelled:has-text('Arxiv')");
     assert.equal(
       (await db.prepare("SELECT is_active FROM products WHERE id=1").get())
@@ -365,7 +365,9 @@ async function main() {
       };
     });
     await f.goto(url);
-    await click(f, "location");
+    await click(f, "add:1");
+    await click(f, "cart");
+    await click(f, "map-location");
     await f.waitForFunction(() => !!window.pick);
     assert.equal(
       await f.evaluate(() => mapOptions.style),
@@ -380,11 +382,15 @@ async function main() {
     );
     const manual = await staff.newPage();
     await manual.goto(url);
-    await click(manual, "location");
+    await click(manual, "cart");
+    await click(manual, "map-location");
     await manual.waitForSelector(".map-fallback", { timeout: 12000 });
     await manual.fill("[name=address]", "Sinov, 123");
     await click(manual, "confirm-location");
-    assert.equal(await manual.innerText("#address"), "Sinov, 123");
+    assert.equal(
+      await manual.inputValue("#checkout [name=address]"),
+      "Sinov, 123",
+    );
     assert.deepEqual(errors, []);
     console.log(
       "PASS account, consent, favorites, preserved cart, GPS, Yandex drag, OpenFreeMap click, manual fallback, campaign, order, reviews, history, admin, QR and logout",

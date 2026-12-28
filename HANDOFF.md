@@ -1,3 +1,9 @@
+# Qaroqchi Pizza V2.7
+
+Admin boshqaruvi admin/manage.js va server/routes/management.js fayllarida, Android kodi android/ katalogida. Ishlab turgan serverda versiya va admin sessiyasini alohida tasdiqlang. [V2.7 qo‘llanmasi va sinovlar](V27.md)
+
+---
+
 # V2.6 · Topshirish
 
 `release/qaroqchi-pizza-v2` tarmog‘i. Lokal ishga tushirish uchun [README](README.md) ga qarang. `public/shop.js` mijoz oqimini, `public/common.js` vaqt, SSE va dialoglarni, `admin/panel.js` tahrirlashni, `admin/operations.js` ro‘yxatlar va tahlilni, `admin/sound.js` ovoz navbatini boshqaradi. `server/services/events.js` hodisalarni tarqatadi. `reports.js` davr, diagramma va XLSX hisoblaydi.

@@ -11,7 +11,27 @@ const v2 = fs
   .readFileSync(path.join(__dirname, "migrations/002.sql"), "utf8")
   .replaceAll("\r\n", "\n");
 const secondChecksum = createHash("sha256").update(v2).digest("hex");
+const v3 = fs
+  .readFileSync(path.join(__dirname, "migrations/003.sql"), "utf8")
+  .replaceAll("\r\n", "\n");
+const thirdChecksum = createHash("sha256").update(v3).digest("hex");
 async function upgrade(client, origin) {
+  await upgradeV2(client, origin);
+  const row = (
+    await client.query("SELECT checksum FROM schema_migrations WHERE version=3")
+  ).rows[0];
+  if (row) {
+    check(row.checksum === thirdChecksum);
+    return "unchanged";
+  }
+  await client.query(v3);
+  await client.query(
+    "INSERT INTO schema_migrations(version,checksum,origin) VALUES(3,$1,$2)",
+    [thirdChecksum, origin],
+  );
+  return "upgraded";
+}
+async function upgradeV2(client, origin) {
   const row = (
     await client.query("SELECT checksum FROM schema_migrations WHERE version=2")
   ).rows[0];
@@ -29,11 +49,16 @@ async function upgrade(client, origin) {
 function check(ok) {
   if (!ok) throw Error("Migration verification failed");
 }
-async function snapshot(client) {
+async function snapshot(client, live = tables) {
   const result = await client.query(
-    tables.map((t) => "SELECT * FROM " + t).join(";"),
+    live.map((t) => "SELECT * FROM " + t).join(";"),
   );
-  const rows = Object.fromEntries(tables.map((t, i) => [t, result[i].rows]));
+  const rows = Object.fromEntries(
+    tables.map((t) => [
+      t,
+      live.includes(t) ? result[live.indexOf(t)].rows : [],
+    ]),
+  );
   const sequences = await client.query(
     "SELECT sequencename,last_value FROM pg_sequences WHERE schemaname=current_schema()",
   );
@@ -140,7 +165,13 @@ async function migrate(db, source, origin = "fresh") {
       "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL, origin TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
     );
     await upgrade(client, origin);
-    source.rows.activity ??= [];
+    for (const table of [
+      "activity",
+      "archive_entries",
+      "app_content",
+      "app_checks",
+    ])
+      source.rows[table] ??= [];
     await load(client, source);
     await client.query(
       "INSERT INTO schema_migrations(version,checksum,origin) VALUES (1,$1,$2)",
@@ -162,5 +193,9 @@ async function ready(db) {
     "SELECT checksum FROM " + db.schema + ".schema_migrations WHERE version=2",
   );
   check(second.rows[0]?.checksum === secondChecksum);
+  const third = await db.query(
+    "SELECT checksum FROM " + db.schema + ".schema_migrations WHERE version=3",
+  );
+  check(third.rows[0]?.checksum === thirdChecksum);
 }
 module.exports = { snapshot, verify, migrate, ready, checksum };

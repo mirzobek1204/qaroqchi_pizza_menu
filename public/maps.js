@@ -162,7 +162,7 @@
         cameraControl: false,
         center: { lat: options.coords[1], lng: options.coords[0] },
         zoom: options.zoom || 15,
-        mapTypeControl: false,
+        mapTypeControl: !!options.editable,
         streetViewControl: false,
         fullscreenControl: false,
         zoomControl: !options.editable,
@@ -189,7 +189,7 @@
           ]);
       };
       if (options.editable) {
-        marker.addEventListener("gmp-dragend", changed);
+        marker.addListener("dragend", changed);
         listener = map.addListener("click", (event) => {
           if (!event.latLng) return;
           marker.position = event.latLng;

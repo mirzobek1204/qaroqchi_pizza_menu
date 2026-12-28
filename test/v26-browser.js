@@ -28,7 +28,7 @@ async function main() {
     const cache = await shop.evaluate(async () => {
       const keys = await caches.keys();
       const assets = await (
-        await caches.open(keys.find((k) => k.startsWith("qaroqchi-static-v26")))
+        await caches.open(keys.find((k) => k.startsWith("qaroqchi-static-v27")))
       ).keys();
       return assets.map((x) => new URL(x.url).pathname);
     });
@@ -51,6 +51,7 @@ async function main() {
     await shop.keyboard.press("ArrowDown");
     await shop.waitForSelector("dialog:not([data-tall])");
     await shop.fill("[name=address]", "Sinov manzil, 23");
+    await shop.click("#checkout summary");
     await shop.fill("[name=name]", "Sinov");
     await shop.fill("[name=phone]", "+998900000000");
     const a = await ctx.newPage();

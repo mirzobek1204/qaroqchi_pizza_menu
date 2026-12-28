@@ -72,7 +72,12 @@ async function api(path, body) {
     clockOffset = timestamp - Math.round((started + Date.now()) / 2);
     tickClock();
   }
-  const data = await response.json();
+  const data = await response.json().catch(() => {
+    throw Object.assign(
+      new Error("Server javob bermadi. Qayta urinib ko‘ring."),
+      { status: response.status },
+    );
+  });
   if (!response.ok)
     throw Object.assign(Error(data.error), { status: response.status });
   return data;
@@ -348,3 +353,26 @@ document.addEventListener(
   },
   true,
 );
+function ask(title, yes, no = "Ortga qaytish") {
+  return new Promise((resolve) => {
+    const box = document.createElement("dialog");
+    box.className = "qp-ask";
+    box.setAttribute("aria-label", title);
+    box.innerHTML =
+      '<div class="stack"><h2>' +
+      esc(title) +
+      '</h2><button type="button" autofocus>' +
+      esc(no) +
+      '</button><button type="button" class="primary">' +
+      esc(yes) +
+      "</button></div>";
+    document.body.append(box);
+    box.querySelector("button").onclick = () => box.close();
+    box.querySelector(".primary").onclick = () => box.close("yes");
+    box.onclose = () => {
+      box.remove();
+      resolve(box.returnValue === "yes");
+    };
+    box.showModal();
+  });
+}

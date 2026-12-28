@@ -9,10 +9,10 @@ const uploads = process.env.UPLOAD_DIR || path.join(__dirname, "../uploads");
 async function catalog() {
   const [categories, sizes, active, promos, [analytics], mostUsed, config] =
     await readBatch([
-      "SELECT id,name FROM categories ORDER BY sort_order,id",
+      "SELECT id,name FROM categories c WHERE NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='categories' AND ar.subject=c.id) ORDER BY sort_order,id",
       "SELECT id,label,price,product_id FROM product_sizes ORDER BY sort_order,id",
-      "SELECT * FROM products WHERE sample=0 ORDER BY category_id,sort_order,id",
-      "SELECT * FROM promo_codes ORDER BY id DESC",
+      "SELECT * FROM products p WHERE sample=0 AND NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='products' AND ar.subject=p.id) ORDER BY category_id,sort_order,id",
+      "SELECT * FROM promo_codes p WHERE NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='promos' AND ar.subject=p.id) ORDER BY id DESC",
       `SELECT count(*) total,
     COALESCE((SELECT count(*) FROM promo_redemptions),0) redemptions,
     COALESCE((SELECT sum(amount) FROM promo_redemptions),0) discounts,
@@ -111,14 +111,20 @@ async function modify(b, adminId) {
       );
     const product = async () => {
       const p = await db
-        .prepare("SELECT * FROM products WHERE id=? AND sample=0")
+        .prepare(
+          "SELECT * FROM products p WHERE id=? AND sample=0 AND NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='products' AND ar.subject=p.id)",
+        )
         .get(int(id, 1));
       check(p, "Taom topilmadi", 404);
       return p;
     };
     const category = async (n) =>
       check(
-        await db.prepare("SELECT id FROM categories WHERE id=?").get(int(n, 1)),
+        await db
+          .prepare(
+            "SELECT id FROM categories c WHERE id=? AND NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='categories' AND ar.subject=c.id)",
+          )
+          .get(int(n, 1)),
         "Toifani tanlang",
       );
     if (action === "promo") {

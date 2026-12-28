@@ -464,6 +464,9 @@ function pageFilter(query, column) {
 }
 async function reviews(query) {
   const { where, args, offset } = pageFilter(query, "r.created_at");
+  where.push(
+    "NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='reviews' AND ar.subject=r.order_id)",
+  );
   const condition = where.length ? " WHERE " + where.join(" AND ") : "";
   const distribution = await db
     .prepare(

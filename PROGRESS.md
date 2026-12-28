@@ -1,3 +1,9 @@
+# Qaroqchi Pizza V2.7
+
+Lokal testlar o‘tdi va Android APK imzolandi. Production bazasi va serveri yangilanmadi. [V2.7 qo‘llanmasi va sinovlar](V27.md)
+
+---
+
 # Qaroqchi Pizza · V2.6
 
 V2.5 ishchi nusxasi davom ettirildi. Asl pitsa banneri statik, ikkilamchi aksiyalar alohida. Variant, savat, sevimlilar, to‘rt bosqichli kuzatuv, baho va manzil tanlash mobil ekranlarga moslandi. Menyu va buyurtma so‘rovlari uchun alohida versiya hisoblagichlari aksiyali buyurtma paytida bir-birining javobini bekor qilishini oldini oladi.

@@ -1,3 +1,9 @@
+# Qaroqchi Pizza V2.7
+
+Qolgan ishlar — haqiqiy qurilmada APK, GPS, bildirishnoma va ovoz sinovi, Google Maps sozlamalari, ruxsatdan keyin production migratsiyasi, deploy va admin kirishini tekshirish. [V2.7 qo‘llanmasi va sinovlar](V27.md)
+
+---
+
 # V2.6 · Ochiq ishlar
 
 - **BLOCKED** Google Cloud loyihasida billing va Geocoding API mavjudligini tasdiqlash. Kalitning ruxsat etilgan sayt va API ro‘yxatini tekshirish. Keyin pin orqali teskari geokodlashni qayta sinash.

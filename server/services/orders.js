@@ -20,6 +20,10 @@ async function orders(owner, options = {}) {
       : "";
   const args = owner ? [account || owner] : [];
   const conditions = [];
+  if (!owner && !options.analytics && !options.id)
+    conditions.push(
+      "NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='orders' AND ar.subject=o.id)",
+    );
   const bind = (sql, ...values) => {
     conditions.push(sql);
     args.push(...values);

@@ -1,3 +1,9 @@
+# Qaroqchi Pizza V2.7
+
+V2.6 dan yangilash uchun [003.sql](server/migrations/003.sql) talab etiladi. V2.7 skriptlari bilan sxemani tekshiring va zaxira oling. [V2.7 qo‘llanmasi va sinovlar](V27.md)
+
+---
+
 # V2.6 · PostgreSQL va SQLite
 
 [002.sql](server/migrations/002.sql) `activity` jadvali va buyurtma, sharh, mijoz va audit indekslarini qo‘shadi. `001.sql` o‘zgarmagan. Ish vaqti va manzil `settings.platform_config` da. Yangi buyurtmalar rasm va toifa nusxasini ham saqlaydi. Eski yozuvlarning yo‘q tarixi tiklab yozilmaydi.

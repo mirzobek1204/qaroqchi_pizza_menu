@@ -1,3 +1,9 @@
+# Qaroqchi Pizza V2.7
+
+Mijoz sayti, veb-admin va Android 1.0.0. Ishga tushirishdan avval baza versiyasini tekshiring. [V2.7 qo‘llanmasi va sinovlar](V27.md)
+
+---
+
 # Qaroqchi Pizza V2.6
 
 [Reliz va tekshiruvlar](RELEASE_NOTES.md) · [Keyingi ishlar](TODO.md) · [Server sozlamalari](DEPLOYMENT.md) · [PostgreSQL](NEON_MIGRATION.md)

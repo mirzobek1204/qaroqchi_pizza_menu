@@ -43,7 +43,7 @@ async function login(req, res) {
   );
   const a = await db
     .prepare("SELECT * FROM admins WHERE username=?")
-    .get(username);
+    .get(username.trim());
   if (
     !a &&
     process.env.QP_ISOLATED === "1" &&
@@ -54,6 +54,12 @@ async function login(req, res) {
       "Lokal admin uchun .env faylida LOCAL_ADMIN_LOGIN va LOCAL_ADMIN_PASSWORD ni sozlang",
       503,
     );
+  if (
+    !a &&
+    process.env.NODE_ENV === "production" &&
+    !(await db.prepare("SELECT 1 FROM admins LIMIT 1").get())
+  )
+    console.warn("Admin provisioning required: no accounts");
   const [salt, expected] = a?.password_hash.split(":") || [token(), ""];
   const key = await derive(password, salt);
   check(

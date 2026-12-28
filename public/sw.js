@@ -1,4 +1,4 @@
-const CACHE = "qaroqchi-static-v26-2";
+const CACHE = "qaroqchi-static-v27-1";
 const ASSETS = [
   "/",
   "/base.css",
@@ -57,7 +57,10 @@ self.addEventListener("fetch", (event) => {
   )
     return;
   event.respondWith(
-    caches.match(event.request).then(
+    (event.request.mode === "navigate"
+      ? fetch(event.request).catch(() => caches.match("/"))
+      : caches.match(event.request)
+    ).then(
       (cached) =>
         cached ||
         fetch(event.request)

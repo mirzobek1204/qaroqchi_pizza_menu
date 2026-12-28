@@ -1,3 +1,9 @@
+# Qaroqchi Pizza V2.7
+
+Mobil buyurtma soddalashtirildi. Karta yoki qo‘lda manzil, veb-adminda arxiv va qayta tiklash, Android ilovasi va reliz boshqaruvi qo‘shildi. [V2.7 qo‘llanmasi va sinovlar](V27.md)
+
+---
+
 # Qaroqchi Pizza V2.6
 
 V2.5 ishchi nusxasidan davom etildi. GitHub tarmog‘i `release/qaroqchi-pizza-v2`. Production, Render va jonli baza o‘zgartirilmadi.

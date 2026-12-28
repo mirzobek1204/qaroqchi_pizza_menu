@@ -1,3 +1,9 @@
+# Qaroqchi Pizza V2.7
+
+Avval zaxira va 003.sql migratsiyasi, so‘ng Render’da tekshirilgan commitni deploy qilish kerak. Avtomatik deploy o‘chiq. [V2.7 qo‘llanmasi va sinovlar](V27.md)
+
+---
+
 # V2.6 · Joylashtirishga tayyorgarlik
 
 Ushbu relizda deploy bajarilmadi. `render.yaml` avtomatik deployni o‘chiradi. Kelajakdagi alohida ruxsatli yangilashdan oldin bazani zaxiralang, [002 migratsiyasini](NEON_MIGRATION.md) sinang. Bir nechta jarayonda `QP_LISTEN_URL` ayni PostgreSQL bazasining to‘g‘ridan-to‘g‘ri, TLS bilan himoyalangan ulanishi bo‘lishi kerak. Tranzaksion pooler LISTEN uchun mos emas. Proksi SSE ni buferlamasin. Heartbeat 10 soniya, ulanishda holat qayta olinadi.
