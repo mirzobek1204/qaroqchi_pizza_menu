@@ -6,9 +6,17 @@
       return;
     }
     const message = document.querySelector("#message");
-    if (message && !navigator.onLine)
-      message.innerHTML =
-        '<div class="warn offline-banner">Internet aloqasi yo‘q. Menyu ko‘rinishi mumkin, buyurtma yuborish uchun internetni yoqing.</div>';
+    if (!message) return;
+    const banner = document.querySelector(".offline-banner");
+    if (navigator.onLine) {
+      banner?.remove();
+      return;
+    }
+    if (!banner)
+      message.insertAdjacentHTML(
+        "beforebegin",
+        '<div class="warn offline-banner">Internet aloqasi yo‘q. Buyurtma yuborish uchun internetni yoqing.</div>',
+      );
   };
   window.addEventListener("online", offlineNotice);
   window.addEventListener("offline", offlineNotice);

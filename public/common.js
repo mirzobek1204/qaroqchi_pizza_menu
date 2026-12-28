@@ -141,8 +141,10 @@ const dateTime = (t) =>
     .format(new Date(t))
     .replace("/", ".")
     .replace(",", " ·");
+const deliveryPrice = (fee) =>
+  fee ? money(fee) : '<span class="free">BEPUL</span>';
 const summary = (o) =>
-  `${o.items.map((x) => `<div class="between"><span>${x.qty} × ${esc(x.product_name)} · ${esc(x.size_label)}</span><b>${money(x.line_total)}</b></div>`).join("")}${o.discount ? `<div class="between">Chegirma <b>−${money(o.discount)}</b></div>` : ""}${o.mode === "delivery" ? `<div class="between">Yetkazish <b>${money(o.delivery_fee)}</b></div>` : ""}<div class="between total">${o.payment_method === "karta" ? "Karta" : "Naqd"}<b>${money(o.total)}</b></div>`;
+  `${o.items.map((x) => `<div class="between"><span>${x.qty} × ${esc(x.product_name)} · ${esc(x.size_label)}</span><b>${money(x.line_total)}</b></div>`).join("")}${o.discount ? `<div class="between">Chegirma <b>−${money(o.discount)}</b></div>` : ""}${o.mode === "delivery" ? `<div class="between">Yetkazish <b>${deliveryPrice(o.delivery_fee)}</b></div>` : ""}<div class="between total">${o.payment_method === "karta" ? "Karta" : "Naqd"}<b>${money(o.total)}</b></div>`;
 const photo = (p, cls = "") =>
   `<img class="${cls}" loading="lazy" src="${esc(p.image || "/assets/logo.webp")}" alt="${esc(p.name)}">`;
 document.addEventListener(

@@ -1,82 +1,83 @@
-# Qaroqchi Pizza
+# Qaroqchi Pizza V2.3
 
-Mijoz sahifasi [menyu](http://127.0.0.1:3000/), xodimlar uchun [boshqaruv paneli](http://127.0.0.1:3000/admin). Ikkalasi Express va bitta SQLite bazasidan foydalanadi. Node.js 24 yoki yuqori versiyasi kerak. Sinovlar Node 26 va Chrome bilan bajarilgan.
+[Reliz qaydlari](RELEASE_NOTES.md) · [Render uchun tayyorgarlik](DEPLOYMENT.md) · [SQLite → Neon tahlili](NEON_MIGRATION.md)
 
-## Mahalliy koвЂrib chiqish
+Mijoz sahifasi [menyu](http://localhost:3000/), xodimlar uchun [boshqaruv paneli](http://localhost:3000/admin). Express serveri Neon PostgreSQL bilan ishlaydi. Mahalliy preview va standart testlar SQLite ishlatadi. Node.js 24 yoki yuqori versiyasi kerak. Sinovlar Node 26 va Chrome bilan bajarilgan.
 
-Loyiha papkasidagi PowerShell terminalida birinchi oвЂrnatish uchun `npm.cmd ci` va `npm.cmd run build` ishlating. Tayyor ish joyida qayta oвЂrnatish kerak emas.
+## Mahalliy ko‘rib chiqish
+
+Loyiha papkasidagi PowerShell terminalida birinchi o‘rnatish uchun `npm.cmd ci` va `npm.cmd run build` ishlating. Tayyor ish joyida qayta o‘rnatish kerak emas.
 
 ```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm.cmd run admin -- --preview
 npm.cmd run preview
 ```
 
-Server ishlab turgan boвЂlsa, yangi terminalda faqat birinchi buyruqni bajaring. Login 3вЂ“40 ta lotin harfi, raqam, nuqta, chiziqcha yoki pastki chiziqdan iborat boвЂlsin. Parol 12вЂ“256 belgidan iborat boвЂlishi kerak. Parol menejerida yaratilgan noyob parolni kiriting. Kiritish paytida u koвЂrinmaydi. Tayyor parol yoвЂq. Mavjud login almashtirilmaydi. Parol scrypt bilan tuzlangan xesh sifatida saqlanadi. Paneldagi sessiya 12 soat amal qiladi. Umumiy kompyuterda ish tugagach chiqish tugmasini bosing.
+Oddiy previewda SMS va Telegram o‘chiq. Soxta OTP bilan kirish uchun alohida `npm.cmd run preview:mock` rejimini va `npm.cmd run admin -- --preview --mock` buyrug‘ini ishlating. Server ishlayotgan bo‘lsa, ikkinchi nusxani ishga tushirmang. Login 3–40 ta lotin harfi, raqam, nuqta, chiziqcha yoki pastki chiziqdan iborat bo‘lsin. Parol 12–256 belgidan iborat bo‘lishi kerak. Parol menejerida yaratilgan noyob parolni kiriting. Kiritish paytida u ko‘rinmaydi. Tayyor parol yo‘q. Mavjud login almashtirilmaydi. Parol scrypt bilan tuzlangan xesh sifatida saqlanadi. Paneldagi sessiya 12 soat amal qiladi. Umumiy kompyuterda ish tugagach chiqish tugmasini bosing.
 
-`preview` rejimi faqat shu kompyuterda ishlaydi. `data/preview.db` qayta ishga tushganda saqlanadi. Bu rejim Telegramni oвЂchiradi. Yangi koвЂrib chiqish bazasida kun-u tun buyurtma berish mumkin, yetkazish bepul. KoвЂrib chiqish bazasiga haqiqiy mijoz maвЂ™lumotlarini kiritmang.
+`preview` va `preview:devsms` rejimlari faqat shu kompyuterda ishlaydi. `data/preview.db` qayta ishga tushganda saqlanadi. Bu rejim Telegramni o‘chiradi. Yangi ko‘rib chiqish bazasida kun-u tun buyurtma berish mumkin, yetkazish bepul. Ko‘rib chiqish bazasiga haqiqiy mijoz ma’lumotlarini kiritmang.
 
-## Asosiy baza
+## Asosiy baza va hosting
 
-`npm.cmd run backup` sozlangan SQLite bazasining vaqt belgili nusxasini yaratadi. KoвЂrib chiqish bazasi uchun `npm.cmd run backup -- --preview` ishlating. Nusxalarni yopiq, shifrlangan saqlash joyiga koвЂchiring. `server/uploads` rasmlarini ham alohida saqlang. Tiklash uchun serverni toвЂxtatib, nusxani yangi nomli bazaga koвЂchiring. `DB_PATH` bilan ushbu nusxani tanlang va `PRAGMA integrity_check` natijasini tekshiring.
-
-Asosiy bazada dastlab zaxira oling. `npm.cmd run admin` asosiy bazaga admin qoвЂshadi. `npm.cmd start` loyiha `.env` faylidagi `PORT` va `DB_PATH` qiymatlarini ishlatadi. Standart manzil `127.0.0.1:3000` va baza `data/qaroqchi.db`. Bir xil portda preview va asosiy serverni bir vaqtda ishga tushirmang. Mavjud `.env` faylini almashtirmang. `ADMIN_USERNAME` va `ADMIN_PASSWORD` avtomatik admin yaratmaydi.
-
-`server/migrate.js` bir martalik tranzaksiyada ustunlar va rasmiy menyuni qoвЂshadi. Dastlabki namunalar nom, rasm va tavsif boвЂyicha aniqlanib, ommaviy menyudan yashiriladi. Eski yozuvlar saqlanadi. `npm.cmd run seed` ham shu migratsiyani bajaradi. Ishga tushirishdan oldin ish soati, yetkazish haqi, mavjud promokodlar va taomlarni tasdiqlang. Eski bazada yetkazish narxi 15 000 soвЂm, rasmiy sahifada bepul. Sozlamalarda narxni oвЂzgartirish mumkin.
-
-Internetga chiqarishdan oldin HTTPS, `NODE_ENV=production`, doimiy disk, yopiq zaxiralar va maxfiy maвЂ™lumotlarni saqlash muddatini sozlang. Server bitta Node jarayoniga moвЂljallangan. Teskari proksi mijoz yuborgan Host qiymatini saqlashi va SSE javoblarini buferlamasligi kerak. IP boвЂyicha cheklovlar uchun proksi ishonch chegaralarini alohida sozlang. Bu loyiha internetga joylanmadi.
+Neon Frankfurt bazasiga ko‘chirish bajarildi. [Migratsiya, zaxira va tiklash](NEON_MIGRATION.md) hamda [Render Free](DEPLOYMENT.md) yo‘riqnomasini ko‘ring. Sozlangan muhitda `npm.cmd run db:check`, `npm.cmd run db:backup`, `npm.cmd run admin` va `npm.cmd start` asosiy PostgreSQL bazasidan foydalanadi. Ishlab chiqarishda `DB_ENGINE=postgres`, noyob sessiya siri va HTTPS kerak. PostgreSQL sxemasi mavjud bo‘lmasa server xato bilan to‘xtaydi. SQLite preview zaxirasi uchun `npm.cmd run backup -- --preview` ishlating.
 
 ## Kundalik ish
 
-- **Buyurtmalar** boвЂlimida mijoz, manzil, joylashuv, izoh, oвЂlchamlar, toвЂlov va summa koвЂrinadi. Keyingi qadam tugmasini bosing yoki bekor qilish sababini yozing. Mijoz faqat yangi buyurtmani oвЂzi bekor qila oladi. Mehmon buyurtmalari brauzerdagi himoyalangan cookie orqali koвЂrinadi. U oвЂchirilsa, eski buyurtmalarga kirish yoвЂqoladi.
+- **Buyurtmalar** bo‘limida mijoz, manzil, joylashuv, izoh, o‘lchamlar, to‘lov va summa ko‘rinadi. Keyingi qadam tugmasini bosing yoki bekor qilish sababini yozing. Mijoz faqat yangi buyurtmani o‘zi bekor qila oladi. Mehmon buyurtmalari brauzerdagi himoyalangan cookie orqali ko‘rinadi. U o‘chirilsa, eski buyurtmalarga kirish yo‘qoladi.
 - **Bosh sahifa** tushumni Toshkent vaqti bilan yakunlangan buyurtmalardan hisoblaydi. Faol buyurtmalarga yangi buyurtmalar ham kiradi. Savdo grafigida kunlik uch soatlik kesimlar yoki yetti kunni tanlang.
-- **Menyu** boвЂlimida oвЂlchamsiz mahsulot narxi telefon orqali soвЂraladi. Sotish uchun oвЂlcham va musbat narx kiriting. Rasm hajmi 6 MB gacha, JPG, PNG yoki WebP. Taomni arxivdan tiklash yoki vaqtincha toвЂxtatish mumkin. Muddat tugaganda keyingi soвЂrovda u yana koвЂrinadi.
-- **Aksiyalar** boвЂlimida promokodlar va sakkiztagacha banner boshqariladi. Banner boвЂlmasa, tanlangan taomlar chiqadi.
-- **Sozlamalar** boвЂlimida ish vaqti barcha kunlar uchun belgilanadi. Vaqtlar teng boвЂlsa, restoran kun-u tun ochiq. Tanaffus yoki yopilish mavjud buyurtmalarni yakunlashga toвЂsqinlik qilmaydi.
+- **Menyu** bo‘limida o‘lchamsiz mahsulot narxi telefon orqali so‘raladi. Sotish uchun o‘lcham va musbat narx kiriting. Rasm hajmi 6 MB gacha, JPG, PNG yoki WebP. Taomni arxivdan tiklash yoki vaqtincha to‘xtatish mumkin. Muddat tugaganda keyingi so‘rovda u yana ko‘rinadi.
+- **Aksiyalar** bo‘limida promokodlar va sakkiztagacha banner boshqariladi. Banner bo‘lmasa, tanlangan taomlar chiqadi.
+- **Sozlamalar** bo‘limida ish vaqti barcha kunlar uchun belgilanadi. Vaqtlar teng bo‘lsa, restoran kun-u tun ochiq. Tanaffus yoki yopilish mavjud buyurtmalarni yakunlashga to‘sqinlik qilmaydi.
 
 ## Bildirishnomalar
 
-Har bir qurilmada panelni ochib **Ovozni yoqish** tugmasini bosing. QoвЂngвЂiroq belgisidan ovozni sinang. Brauzer sahifani yangilagach qayta ruxsat kerak boвЂlishi mumkin. Bir brauzer profilidagi oynalar Web Locks va umumiy xotira orqali kelishadi. Har xil qurilmalar mustaqil signal beradi. Yangi buyurtmalar qolsa, eslatma taxminan 15 soniyada takrorlanadi. SSE qayta ulanadi, qoвЂshimcha tekshiruv har 12 soniyada bajariladi. Brauzer yopiq, qurilma uyquda yoki ovoz tizimda oвЂchirilgan boвЂlsa, signal eshitilmasligi mumkin.
+Har bir qurilmada panelni ochib **Ovozni yoqish** tugmasini bosing. Qo‘ng‘iroq belgisidan ovozni sinang. Brauzer sahifani yangilagach qayta ruxsat kerak bo‘lishi mumkin. Bir brauzer profilidagi oynalar Web Locks va umumiy xotira orqali kelishadi. Har xil qurilmalar mustaqil signal beradi. Yangi buyurtmalar qolsa, eslatma taxminan 15 soniyada takrorlanadi. SSE qayta ulanadi, qo‘shimcha tekshiruv har 12 soniyada bajariladi. Brauzer yopiq, qurilma uyquda yoki ovoz tizimda o‘chirilgan bo‘lsa, signal eshitilmasligi mumkin.
 
-Asl MP3 mavjud boвЂlganda uni `audio/new-order.mp3` yoki `public/audio/new-order.mp3` ga qoвЂying. Fayl topilmasa yoki oвЂqilmasa Web Audio orqali ikki tovush ishlaydi.
+Asl MP3 mavjud bo‘lganda uni `audio/new-order.mp3` yoki `public/audio/new-order.mp3` ga qo‘ying. Fayl topilmasa yoki o‘qilmasa Web Audio orqali ikki tovush ishlaydi.
 
-Telegram uchun asosiy server muhitida `TELEGRAM_BOT_TOKEN` va `TELEGRAM_CHAT_ID` oвЂrnating. Botga yopiq chatga xabar yozish ruxsatini bering. Mijoz maвЂ™lumotlari chatga yuborilishini hisobga oling. Tokenni brauzer kodiga yoki repozitoriyga qoвЂymang. Bildirishnoma tranzaksiyadan soвЂng yuboriladi. Xatolikda buyurtma saqlanadi, avtomatik qayta yuborish navbati yoвЂq.
+Telegram uchun asosiy server muhitida `TELEGRAM_BOT_TOKEN` va `TELEGRAM_CHAT_ID` o‘rnating. Botga yopiq chatga xabar yozish ruxsatini bering. Mijoz ma’lumotlari chatga yuborilishini hisobga oling. Tokenni brauzer kodiga yoki repozitoriyga qo‘ymang. Bildirishnoma tranzaksiyadan so‘ng yuboriladi. Xatolikda buyurtma saqlanadi, avtomatik qayta yuborish navbati yo‘q.
 
 ## Menyu va tasvirlar
 
-[Rasmiy menyu](https://qaroqchipizzamenyu.netlify.app/) asosida `server/menu.json` yaratilgan. Imlo va ingredient atamalari oвЂzbekchalashtirilgan. 12 ta pitsa, 3 ta doner, 2 ta burger, 3 ta hot dog, 5 ta lavash, 3 ta qoвЂshimcha, 6 ta ichimlik. Gazli va energetik ichimliklar guruhlarida narx koвЂrsatilmagan. Pitsalar 25, 35, 40, 48 cm. Foto koвЂrinishidagi 34 ta tasvir va asosiy banner ImageGen yordamida yaratilgan. Taomlar amalda farq qilishi mumkin. Asl `public/assets/logo-1.png` saqlangan. Manrope va Lucide litsenziyalari `public/assets` ichida.
+[Rasmiy menyu](https://qaroqchipizzamenyu.netlify.app/) asosida `server/menu.json` yaratilgan. Imlo va ingredient atamalari o‘zbekchalashtirilgan. 12 ta pitsa, 3 ta doner, 2 ta burger, 3 ta hot dog, 5 ta lavash, 3 ta qo‘shimcha, 6 ta ichimlik. Gazli va energetik ichimliklar guruhlarida narx ko‘rsatilmagan. Pitsalar 25, 35, 40, 48 cm. Foto ko‘rinishidagi 34 ta tasvir va asosiy banner ImageGen yordamida yaratilgan. Taomlar amalda farq qilishi mumkin. Asl `public/assets/logo-1.png` saqlangan. DM Sans, Outfit, Manrope va Lucide litsenziyalari `public/assets` ichida.
 
 ## Sinovlar
 
 ```powershell
 npm.cmd test
 npm.cmd run e2e
+npm.cmd run e2e:account
+node test/recovery.js
 npm.cmd run lint
 npm.cmd run build
 node test/verify-menu.js ../.cache/menu.html
 ```
 
-Oxirgi buyruq rasmiy saytning mahalliy HTML nusxasini talab qiladi. Brauzer sinovi uchun Chrome oвЂrnatilgan boвЂlishi kerak. Sinovlar alohida `qa/isolated-*` bazalaridan foydalanadi. Ekran tasvirlari `qa` papkasida. Bildirishnoma sinovi Web Audio generatorining ishga tushishini oвЂlchaydi. Telegram sinovlari mahalliy soxta transportdan foydalanadi. Build mahalliy shrift, logo va SVG belgilarini tayyorlaydi hamda menyu rasmlarini tekshiradi. Loyiha oddiy JavaScript boвЂlib, alohida TypeScript bosqichi yoвЂq.Ovoz cheklovi, qayta urinish va SSE uzilishini tekshirish uchun`r`node test/recovery.js ishlating.
+Oxirgi buyruq rasmiy saytning mahalliy HTML nusxasini talab qiladi. Brauzer sinovi uchun Chrome o‘rnatilgan bo‘lishi kerak. Sinovlar alohida `qa/isolated-*` bazalaridan foydalanadi. Ekran tasvirlari `qa` papkasida. Bildirishnoma sinovi Web Audio generatorining ishga tushishini o‘lchaydi. Telegram sinovlari mahalliy soxta transportdan foydalanadi. Build mahalliy shrift, logo va SVG belgilarini tayyorlaydi hamda menyu rasmlarini tekshiradi. Loyiha oddiy JavaScript bo‘lib, alohida TypeScript bosqichi yo‘q. Ovoz cheklovi, qayta urinish va SSE uzilishini tekshirish uchun `node test/recovery.js` ishlating.
 
-## V2.0 mahalliy reliz
+## V2.3 · Telefon orqali kirish
 
-V2.0 mijoz sahifasi premium cinematic hero carousel, responsive kategoriya kartalari,
-Kapitan tanlovi, tavsiya qilingan mahsulotlar, promo xizmat boвЂlimi va yorugвЂ toвЂrt
-ustunli footer bilan yangilandi. Narxi tasdiqlanmagan Coca-Cola / Fanta / Sprite va
-Energetik Ichimliklar yozuvlari bazada saqlanadi, ammo mijoz API va qidiruvida
-koвЂrsatilmaydi yoki buyurtma qilinmaydi.
+Mijoz [menyusi](http://localhost:3000/), [admin](http://localhost:3000/admin) va [server holati](http://localhost:3000/healthz) mahalliy manzilda ishlaydi. Bir vaqtda bitta rejimni tanlang.
 
-PWA manifest, versionlangan statik service worker kesh va offline xabari qoвЂshildi.
-Buyurtma, SSE, admin ovozli eslatma, SQLite tranzaksiyalari va mavjud auth oqimi saqlangan.
+| Buyruq | Vazifa |
+| --- | --- |
+| `npm.cmd run sms:balance` | Faqat DevSMS V1 balansini so‘raydi. Tokenni chiqarmaydi. |
+| `npm.cmd run preview:devsms` | `data/preview.db` bilan ishlaydi. Faqat egasining qo‘lda bir martalik pullik SMS sinovi uchun. Qayta yuborish o‘chiq. |
+| `npm.cmd run preview` | Xuddi shu baza. SMS jo‘natish o‘chiq. |
+| `npm.cmd run preview:mock` | Alohida `data/mock-preview.db`. Faqat soxta kod. Admin yoki zaxira buyrug‘iga `--preview --mock` bering. |
+| `npm.cmd run e2e:account` | Chrome orqali profil, xarita, promo, fikr va QR tekshiruvlari. Tashqi xizmatlar o‘rniga sinov javoblari ishlatiladi. |
 
-Mahalliy preview URLвЂ™lari `http://127.0.0.1:3000/`, admin `http://127.0.0.1:3000/admin`,
-health `http://127.0.0.1:3000/healthz`.
+Server `SMS_PROVIDER`, `DEVSMS_API_TOKEN`, `DEVSMS_SERVICE_NAME` va `SESSION_SECRET` ni muhitdan oladi. Asl `.env` faylini almashtirmang. [DevSMS hujjati](https://devsms.uz/docs/api?lang=uz) bo‘yicha V1 so‘rov shakli tekshirildi. Balansni o‘qish va SMS jo‘natish ruxsatlari alohida. `GET /api/v1/balance` muvaffaqiyatli bo‘lsa, `POST /api/v1/sms` ga 998 bilan boshlangan raqam, `otp.template_type` (ro‘yxatdan o‘tishda 3, kirishda 4), `otp.service_name` va `otp.code` yuboriladi. Har bir so‘rovda yangi UUID `Idempotency-Key` mavjud. Eskiz ixtiyoriy adapter sifatida saqlangan.
 
-```powershell
-Set-Location 'C:\Users\ACER\Downloads\qaroqchi-pizza-stage1\qaroqchi-pizza'
-npm.cmd ci
-npm.cmd run build
-npm.cmd run preview
-```
+**Sinov byudjeti 214 so‘m.** Narx tasdiqlanmagani uchun qo‘lda sinash rejimi bitta urinish oldidan butun byudjetni band qiladi. Bu qiymat xizmat tarifi emas. Balans tekshiruvi ishlamasa yoki band qilinadigan summaga yetmasa, SMS so‘ralmaydi va mablag‘ band qilinmaydi. So‘rovdan keyin aloqa uzilsa ham band yozuv qoladi. Avtomatik takrorlash yo‘q. Limit har bir baza yoki sxemada alohida hisoblanadi. Bir token bilan bir nechta bazada jo‘natishni yoqmang. Tashqi hisobdagi haqiqiy narx va qoldiqni operator tekshiradi. Asosiy serverda jonli SMS alohida `SMS_LIVE_ENABLED=1` talab qiladi.
 
-Sinovlar `npm.cmd test`, `npm.cmd run e2e`, `npm.cmd run lint` va `node test/recovery.js`.
-`data/`, `.env`, `server/uploads/` va `qa/` Git orqali tarqatilmaydi.
+Olti xonali kod 180 soniya amal qiladi. 60 soniya ichida qayta so‘rash mumkin emas. Beshta xatodan keyin kod ishlamaydi. IP va telefon bo‘yicha chegaralar mavjud. Sessiya 30 kunlik HttpOnly cookie bilan saqlanadi. Ismni tahrirlash, manzilni rozilik bilan qo‘shish va o‘chirish, sevimlilar, buyurtmalar tarixi va chiqish mavjud. Mehmon savati kirishda saqlanadi. Mehmon buyurtmasi telefon raqami asosida profilga o‘tkazilmaydi. Yakunlangan buyurtmaga bir marta baho va fikr qoldirish mumkin. Admin mijozni qidirishi, tarixini ko‘rishi va sessiyalarini tugatishi mumkin.
+
+## Xarita va aksiyalar
+
+Mahalliy Yandex sinovi uchun `localhost` ishlating. Ruxsat berilmagan hostda avtomatik OpenFreeMap ishga tushadi. Yandex Maps 3.0 faqat kerak bo‘lganda yuklanadi. Brauzer uchun `YANDEX_MAPS_KEY` ni ruxsatli HTTP Referer manzillari bilan cheklang. GPS faqat tugma bosilganda ishlaydi. Xarita yuklanmasa OpenFreeMap va MapLibre, so‘ng qo‘lda matn kiritish mavjud. Joylashuv oynasida muqobil xaritani ham tanlash mumkin. Geokoder, masofaga bog‘liq tarif va xarita plitalari keshi ishlatilmaydi. Restoran koordinatalari 41.6900375, 60.739171875. Admin Yandex va Google yo‘nalishlarini ochishi mumkin.
+
+Foiz, so‘m yoki bepul yetkazish aksiyalarida Toshkent vaqti, amal qilish oralig‘i, chegirma chegarasi, minimal summa, taom yoki toifa, umumiy va mijoz limiti sozlanadi. Mijoz limiti akkaunt yoki buyurtma telefonini hisobga oladi. Mehmon telefoni tasdiqlanmaydi. Chegirma mos taomlargagina qo‘llanadi. Buyurtma va aksiya sarfi bitta tranzaksiyada saqlanadi. Bekor qilingan buyurtma ham foydalanish tarixida qoladi. Savdo ko‘rsatkichi faqat yakunlangan buyurtmalardan hisoblanadi. Previewda `PIZZA20` mavjud.
+
+Sozlamalardagi QR tugmasi menyu uchun SVG tayyorlaydi. Manzil `SITE_URL` ning sayt ildizidir. Localhost QR boshqa telefon uchun yaroqsiz. Chop etishdan oldin haqiqiy domen va telefon bilan tekshiring. Hisob, buyurtma, API va xarita plitalari PWA statik keshiga kirmaydi.

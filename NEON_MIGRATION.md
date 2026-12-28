@@ -1,0 +1,18 @@
+# SQLite → Neon PostgreSQL
+
+V2.3 `DATABASE_URL` mavjud bo‘lsa PostgreSQL ishlatadi. `DB_ENGINE=postgres` ulanish manzilisiz ishga tushishni to‘xtatadi. TLS sertifikati tekshiriladi. [Neon pooled ulanishi](https://neon.com/docs/connect/connection-pooling) uchun har bir tranzaksiya bitta ulanishda ishlaydi. Dastur sxema nomi bilan so‘rov beradi. Yozuv tranzaksiyalari uchun sxemaga tegishli advisory lock buyurtma raqamlari, promo va SMS limitlari bo‘yicha parallel so‘rovlarni tartiblaydi.
+
+## Bajarilgan ish
+
+Asosiy SQLite nusxasi `qaroqchi`, preview nusxasi `qaroqchi_preview` sxemasiga ko‘chirildi. IDlar kesishgani uchun ular ajratilgan. Ishlab chiqarish sxemasi `qaroqchi`. Previewda keyin kiritilgan o‘zgarishlar avtomatik uzatilmaydi. Lokal preview buyruqlari SQLite bilan qoladi.
+
+[001.sql](server/migrations/001.sql) 17 ta ilova jadvali, yuklangan WebP uchun `media`, 11 nomlangan indeks va 13 tashqi kalitni belgilaydi. Avvalgi identifikatorlar, chek nusxalari, sessiya va OTP xeshlari, SMS bandlari, vaqt belgilari, cheklovlar va bog‘lanishlar saqlanadi. Identity hisoblagichlari manbadagi ketma-ketlik va eng katta ID bo‘yicha tiklanadi. `schema_migrations` alohida versiya va nazorat summasini saqlaydi. Qo‘llangan SQL faylini tahrirlamang.
+
+## Xavfsiz amallar
+
+- `npm run db:check` TLS orqali PostgreSQL ulanishini tekshiradi.
+- `npm run db:import` faqat dastlabki ko‘chirish uchun. Avval yozishni to‘xtating. SQLite online backup olinadi. Eski migratsiyalar faqat qo‘shimcha nusxada ishlaydi. Yangi sxemada barcha satrlar solishtirilgach tranzaksiya tasdiqlanadi. `-- --preview` alohida preview sxemasini tanlaydi. Takroriy import mavjud yozuvlarni almashtirmaydi.
+- `npm run db:migrate` bo‘sh loyihada rasmiy menyu bilan sxema yaratadi. Mavjud loyihada versiyani tekshiradi. SQLite importidan oldin bo‘sh sxemani yaratmang.
+- `npm run db:backup` yoki `npm run db:backup -- --preview` ilova jadvallari, rasmlar va ketma-ketliklar uchun xususiy nusxa yaratadi. `data/backups` Gitdan chiqarilgan. Fayllar maxfiy, ularni shifrlangan joyda saqlang. Nusxa butun PostgreSQL klasteri va rollarni qamramaydi.
+- Tiklash uchun vaqtinchalik terminalda `PG_SCHEMA` ni yangi `qaroqchi_restore_YYYYMMDD` nomiga o‘rnating. `npm run db:restore -- <nusxa-fayli>` faqat yangi sxemaga yozadi. Asl sxemani saqlang. Tekshiruvdan so‘ng terminalni yoping. Trafikni o‘tkazishdan oldin yangi buyurtmalar va SMS sarflarini solishtiring.
+- Vaqtinchalik test sxemalari uchun PowerShell’da `$env:QP_TEST_PG='1'` belgilang. `npm.cmd test`, `npm.cmd run e2e`, `npm.cmd run e2e:account`, `node test/recovery.js` va `node test/postgres-restart.js` ni bajaring. Har bir to‘plam faqat o‘zi yaratgan tasodifiy sxemani tozalaydi. Pullik SMS ishlatilmaydi.

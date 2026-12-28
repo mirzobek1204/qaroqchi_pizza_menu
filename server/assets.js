@@ -3,7 +3,7 @@ const sharp = require("sharp");
 async function build() {
   const dest = "public/assets/";
   const names =
-    "map-pin search heart shopping-bag user-round chevron-down chevron-right chevron-left plus minus x trash-2 arrow-right phone clock-3 bike store navigation circle-check check clipboard-list layout-grid pizza settings bell bell-ring volume-2 volume-x log-out chart-no-axes-column tag pen-line pause play archive rotate-ccw star crown flame package-check banknote timer truck circle-x receipt-text badge-percent sliders-horizontal cooking-pot compass utensils menu refresh-cw upload lock-keyhole".split(
+    "map-pin search heart shopping-bag user-round users chevron-down chevron-right chevron-left plus minus x trash-2 arrow-right phone clock-3 bike store navigation circle-check check clipboard-list layout-grid pizza settings bell bell-ring volume-2 volume-x log-out chart-no-axes-column tag pen-line pause play archive rotate-ccw star crown flame package-check banknote timer truck circle-x receipt-text badge-percent sliders-horizontal cooking-pot compass utensils menu refresh-cw upload lock-keyhole copy map send camera arrow-up chef-hat badge-check qr-code".split(
       " ",
     );
   const symbols = names.map(
@@ -25,9 +25,19 @@ async function build() {
     "node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2",
     dest + "manrope.woff2",
   );
+  for (const [family, file] of [
+    ["outfit", "outfit-latin-wght-normal.woff2"],
+    ["dm-sans", "dm-sans-latin-wght-normal.woff2"],
+  ])
+    fs.copyFileSync(
+      `node_modules/@fontsource-variable/${family}/files/${file}`,
+      dest + file,
+    );
   for (const [dir, name] of [
     ["lucide-static", "lucide"],
     ["@fontsource-variable/manrope", "manrope"],
+    ["@fontsource-variable/outfit", "outfit"],
+    ["@fontsource-variable/dm-sans", "dm-sans"],
   ])
     fs.copyFileSync("node_modules/" + dir + "/LICENSE", dest + name + ".txt");
   await sharp(dest + "logo-1.png")

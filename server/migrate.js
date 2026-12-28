@@ -1,4 +1,4 @@
-const store = require("./db");
+const store = require("./sqlite");
 const { db } = store;
 module.exports = function migrate() {
   store.init();
@@ -47,5 +47,81 @@ module.exports = function migrate() {
       }
     });
     store.seedSetting("official_2026", "1");
+  });
+  // SQLite cannot alter a CHECK constraint in place. Preserve IDs, all
+  // legacy columns and references from promo_redemptions in one transaction.
+  const promoSql = db
+    .prepare(
+      "SELECT sql FROM sqlite_schema WHERE type='table' AND name='promo_codes'",
+    )
+    .get().sql;
+  if (!promoSql.includes("'fixed'")) {
+    const next = promoSql.replace(
+      /'percent',\s*'free_delivery'/,
+      "'percent','fixed','free_delivery'",
+    );
+    if (next === promoSql) throw Error("Unknown promo_codes constraint");
+    db.exec("PRAGMA foreign_keys=OFF");
+    try {
+      store.tx(() => {
+        const indexes = db
+          .prepare(
+            "SELECT sql FROM sqlite_schema WHERE tbl_name='promo_codes' AND type IN ('index','trigger') AND sql IS NOT NULL",
+          )
+          .all();
+        db.exec(next.replace(/\bpromo_codes\b/, "promo_codes_v23"));
+        db.exec(
+          "INSERT INTO promo_codes_v23 SELECT * FROM promo_codes; DROP TABLE promo_codes; ALTER TABLE promo_codes_v23 RENAME TO promo_codes;",
+        );
+        for (const row of indexes) db.exec(row.sql);
+        if (db.prepare("PRAGMA foreign_key_check").get())
+          throw Error("Invalid reference after promo migration");
+      });
+    } finally {
+      db.exec("PRAGMA foreign_keys=ON");
+    }
+  }
+  store.tx(() => {
+    const hasColumn = (table, column) =>
+      db
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .some((x) => x.name === column);
+    for (const column of ["apartment", "landmark"])
+      if (!hasColumn("orders", column))
+        db.exec(`ALTER TABLE orders ADD COLUMN ${column} TEXT`);
+    if (!hasColumn("orders", "customer_id"))
+      db.exec(
+        "ALTER TABLE orders ADD COLUMN customer_id INTEGER REFERENCES customers(id)",
+      );
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS account_orders ON orders(customer_id,id)",
+    );
+    const promoColumns = [
+      ["max_discount", "INTEGER NOT NULL DEFAULT 0"],
+      ["starts_at", "TEXT"],
+      ["expires_at", "TEXT"],
+      ["per_customer_limit", "INTEGER NOT NULL DEFAULT 0"],
+      ["scope_product_ids", "TEXT NOT NULL DEFAULT '[]'"],
+      ["scope_category_ids", "TEXT NOT NULL DEFAULT '[]'"],
+      ["public_announcement", "INTEGER NOT NULL DEFAULT 0"],
+      ["title", "TEXT NOT NULL DEFAULT ''"],
+      ["description", "TEXT NOT NULL DEFAULT ''"],
+      ["paused", "INTEGER NOT NULL DEFAULT 0"],
+      ["archived", "INTEGER NOT NULL DEFAULT 0"],
+    ];
+    for (const [column, type] of promoColumns)
+      if (!hasColumn("promo_codes", column))
+        db.exec(`ALTER TABLE promo_codes ADD COLUMN ${column} ${type}`);
+    db.exec(`CREATE TABLE IF NOT EXISTS promo_redemptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      promo_id INTEGER NOT NULL REFERENCES promo_codes(id),
+      order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+      owner TEXT NOT NULL,
+      customer_key TEXT NOT NULL,
+      amount INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      UNIQUE(promo_id, customer_key, order_id)
+    ); CREATE INDEX IF NOT EXISTS promo_redemptions_promo ON promo_redemptions(promo_id);`);
   });
 };

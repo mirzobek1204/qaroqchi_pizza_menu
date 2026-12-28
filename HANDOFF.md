@@ -1,16 +1,42 @@
-# Qaroqchi Pizza — UI/UX ishlarini davom ettirish
+# Qaroqchi Pizza · V2.3
+
+## V2.3 · Neon va Render Free
+
+Neon PostgreSQL migratsiyasi tugadi. Asosiy sxema `qaroqchi`, alohida preview nusxasi `qaroqchi_preview`. Asl SQLite fayllari saqlangan. [Tiklash](NEON_MIGRATION.md) va [Render muhiti](DEPLOYMENT.md). Lokal preview PostgreSQL bilan sinxronlashmaydi. Avvalgi mahalliy ko‘rsatmalar quyida.
+
+**Qolgan ishlar.** Deploy qilinmagan. Egasi birinchi adminni yaratishi, yangi sessiya sirini va HTTPS domenini sozlashi, proksi, QR, xaritalar, telefon ovozi va tashqi zaxiralarni tekshirishi kerak. Render Free uyquga ketadi. SMS o‘chiq qolsin. Haqiqiy jo‘natish faqat egasining alohida sinovi uchun. Mahalliy namuna sirini ishlab chiqarishga ko‘chirmang.
+
+## 2026-12-28 · Mahalliy preview
+
+V2.3 reliz tarmog‘i `release/qaroqchi-pizza-v2`. [Reliz qaydlari](RELEASE_NOTES.md), [Render sozlamalari](DEPLOYMENT.md) va [Neon migratsiyasi](NEON_MIGRATION.md). Asl muhit fayli va bazalarni Git orqali tarqatmang.
+
+[Sayt](http://localhost:3000/), [admin](http://localhost:3000/admin) va [server holati](http://localhost:3000/healthz) uchun `npm.cmd run preview` ishlating. Faqat haqiqiy SMS sinovi kerak bo‘lsa, `npm.cmd run preview:devsms` rejimini tanlang. Bir paytda bitta server ishlasin. Port band bo‘lsa avval egasini aniqlang.
+
+### Bir martalik SMS sinovi
+
+1. `npm.cmd run sms:balance` orqali [DevSMS V1](https://devsms.uz/docs/api?lang=uz) balansini o‘qish muvaffaqiyatli bo‘ldi. Avtomatik SMS yuborilmadi. `GET /api/customer/me` javobidagi `manualSms.available` qiymati tekshiruv paytida `true` edi. Bu mahalliy limit holati. Operatorning yuborish ruxsati va yetkazishni egasi qo‘lda tekshiradi.
+2. [Mijoz saytida](http://localhost:3000/) **Kirish** yoki telefonda **Profil** ni oching. +998 raqamni tekshiring. Yangi mijoz ismini ham kiritsin. Ro‘yxatdan o‘tish uchun 3-shablon, mavjud mijozga kirish uchun 4-shablon avtomatik tanlanadi. Bitta sinovda faqat bittasini tekshirish mumkin.
+3. **SMS kod yuborish** ni bir marta bosing. Shu oynada olti xonali kodni 180 soniya ichida kiriting va **Tasdiqlash** ni bosing. Besh marta xato kiritilsa, kod bloklanadi. Umumiy kutish vaqti 60 soniya, lekin ushbu previewda butun 214 so‘mlik limit birinchi urinishda band qilinadi. Bu operator tarifi emas. Vaqt tugasa ham ikkinchi SMS so‘ramang.
+4. Operator hisobotini va balansni solishtiring. Tarmoq javobi yo‘qolsa ham `sms_reservations` saqlanadi. Limitni chetlab o‘tish uchun bazani almashtirmang. Token, telefon yoki kodni hisobotga yozmang.
+
+Yandex uchun `localhost` ishlating. `127.0.0.1` orqali SDK 403 qaytardi va OpenFreeMap ishga tushdi. Ikki manzil brauzerda alohida sessiyalarga ega. Yandex raster rejimi va OpenFreeMap vektor plitalari Chrome’da tekshirildi.
+
+Admin hisobi kerak bo‘lsa egasi `npm.cmd run admin -- --preview` orqali shaxsiy parol bilan hisob yaratadi. Panel alohida vaqtinchalik bazada tekshirildi.
+
+V2.3 dagi manzil, promo, QR, fikrlar, shaxsiy kabinet, SMS va alohida mock rejimi [README.md](README.md) da. [PROGRESS.md](PROGRESS.md) tekshiruvlar va [TODO.md](TODO.md) ochiq masalalarni ko‘rsatadi.
+
+## V2.0 tarixiy qaydlar
 
 **2026-12-27 · Mahalliy ish holati.** Keyingi sessiyaning vazifasi mijoz sayti va restoran boshqaruv paneli dizaynini yaxshilash. Ikkala interfeys ham ishlaydi. Mavjud buyurtma jarayoni, API, ma’lumotlar, logotip, ovozli bildirishnomalar va sinovlarni saqlang. Foydalanuvchi push va deploy qilmaslikni so‘ragan.
 
 ## Ishni boshlash
 
-VS Code ish maydoni `C:\Users\ACER\Downloads\qaroqchi-pizza-stage1`. Ilova uning ichidagi `qaroqchi-pizza` papkasida. Barcha npm buyruqlarini shu papkada bajaring. Yuqori papkadagi `adapt.cjs` avvalgi bir martalik o‘zgartirish skripti, uni qayta ishga tushirmang.
+Buyruqlarni loyiha papkasida bajaring.
 
 1. [Mijoz sahifasi](http://127.0.0.1:3000/) va [admin paneli](http://127.0.0.1:3000/admin) manzillarini oching. [Server holati](http://127.0.0.1:3000/healthz) ishlasa, ikkinchi serverni ishga tushirish kerak emas. Sessiya tugagach jarayon to‘xtashi mumkin.
 2. Server ishlamasa, PowerShell terminalida quyidagilarni bajaring.
 
 ```powershell
-Set-Location 'C:\Users\ACER\Downloads\qaroqchi-pizza-stage1\qaroqchi-pizza'
 node --version
 npm.cmd run preview
 ```
@@ -22,7 +48,6 @@ Node.js 24+ kerak. Ish joyida Node 26.15.0 va paketlar mavjud. Yangi nusxada pak
 
 ## Fayllar va ma’lumotlarni saqlash
 
-- Ushbu ilovada alohida Git repozitoriy topilmadi. `git rev-parse --show-toplevel` natijasi `C:/Users/ACER`. Loyiha fayllari yuqori repozitoriyda kuzatilmayapti. `git add .`, `git clean`, `git reset` yoki eski GitHub nusxasi bilan almashtirishdan saqlaning. Ishchi papka asosiy manba.
 - Mahalliy [boshlang‘ich nusxa](../.cache/qaroqchi-ui-baseline-20261227.zip) ilova kodi, statik resurslar, sinovlar, hujjatlar va tanlangan QA rasmlarini saqlaydi. Tiklash zarur bo‘lsa, alohida bo‘sh papkada ochib solishtiring. Unda `.env`, SQLite fayllari, foydalanuvchi yuklamalari yoki `node_modules` yo‘q. Nusxani tarqatmang.
 - `server/preview.js` portni 3000, bazani `data/preview.db` qilib belgilaydi va Telegramni o‘chiradi. Preview bazasi qayta ishga tushganda saqlanadi. Yangi previewda restoran kun-u tun ochiq, yetkazish bepul. UI sinovida mavjud yuklamalarga tegmang. Preview va asosiy ilova odatda bir xil `server/uploads` papkasini ishlatadi.
 - `npm.cmd start`, `npm.cmd run dev`, `npm.cmd run seed` va `npm.cmd run admin` asosiy konfiguratsiyaga murojaat qiladi. Asosiy baza standarti `data/qaroqchi.db`. UI ishlari uchun preview yetarli. Asl `.env`, baza, WAL/SHM fayllari va foydalanuvchi rasmlarini saqlang.
@@ -114,3 +139,7 @@ va authentic photography ishlaridan davom etadi.
 - Remote: `https://github.com/mirzobek1204/qaroqchi_pizza_menu/tree/release/qaroqchi-pizza-v2`
 - PR uchun GitHub taklif qilgan manzil: `https://github.com/mirzobek1204/qaroqchi_pizza_menu/pull/new/release/qaroqchi-pizza-v2`
 - `gh` CLI bu muhitda o‘rnatilmagani sabab PR avtomatik yaratilmagan.
+
+## V2.3 boshlang‘ich topshiruv
+
+Oldingi xarita, shrift, aksiya va SMS ishlari mahalliy holatdan davom ettirildi. Eskiz ixtiyoriy. Joriy DevSMS va sinov tartibi yuqorida.

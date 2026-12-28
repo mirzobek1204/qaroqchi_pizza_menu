@@ -1,11 +1,15 @@
 require("dotenv").config();
 if (process.argv.includes("--preview")) {
-  process.env.DB_PATH = "data/preview.db";
+  process.env.DATABASE_URL = "";
+  process.env.DB_ENGINE = "sqlite";
+  process.env.DB_PATH = process.argv.includes("--mock")
+    ? "data/mock-preview.db"
+    : "data/preview.db";
   process.env.DEMO = "1";
 }
 const { db, nowIso } = require("./db");
 const { derive, token } = require("./services/auth");
-require("./migrate")();
+if (!db.schema) require("./migrate")();
 const rl = require("node:readline").createInterface({
   input: process.stdin,
   output: process.stdout,
@@ -24,11 +28,12 @@ rl.question("Login: ", (name) => {
       throw Error("Login yoki parol uzunligini tekshiring");
     const salt = token();
     const key = await derive(password, salt);
-    const result = db
+    const result = await db
       .prepare(
-        "INSERT OR IGNORE INTO admins(username,password_hash,created_at) VALUES(?,?,?)",
+        "INSERT INTO admins(username,password_hash,created_at) VALUES(?,?,?) ON CONFLICT DO NOTHING",
       )
       .run(name, salt + ":" + key.toString("hex"), nowIso());
+    await db.close();
     console.log(result.changes ? "\nAdmin yaratildi" : "\nBu login band");
   });
 });

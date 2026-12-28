@@ -134,6 +134,8 @@ const PRODUCTS = [
 
 if (require.main === module) {
   require("dotenv").config();
+  if (process.env.DATABASE_URL)
+    throw Error("Use npm run db:migrate for PostgreSQL");
   require("./migrate")();
   console.log("Menyu tayyor");
 }

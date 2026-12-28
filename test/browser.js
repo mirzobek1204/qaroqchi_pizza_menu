@@ -23,6 +23,7 @@ async function run() {
     const errors = [],
       rings = [];
     for (const context of [customer, admin]) {
+      await context.route(/^https:/, (route) => route.abort());
       context.setDefaultTimeout(6500);
       context.on("page", (page) =>
         page.on("pageerror", (e) => {
@@ -266,7 +267,7 @@ async function run() {
     );
   } finally {
     await browser?.close();
-    close();
+    await close();
   }
 }
 run().catch((e) => {

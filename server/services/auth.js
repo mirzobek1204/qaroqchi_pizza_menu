@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const { db } = require("../db");
 const { check } = require("./settings");
+const customer = require("./customer");
 const hash = (v) => crypto.createHash("sha256").update(v).digest("hex");
 const token = () => crypto.randomBytes(32).toString("hex");
 const derive = (password, salt) =>
@@ -24,11 +25,13 @@ function read(req, key) {
     new RegExp("(?:^|; *)" + key + "=([a-f0-9]{64})(?:;|$)"),
   )?.[1];
 }
-function guest(req, res, next) {
+async function guest(req, res, next) {
   const id = read(req, "qp_guest") || token();
   if (!read(req, "qp_guest"))
     res.cookie("qp_guest", id, { ...options, maxAge: 180 * 86400000 });
   req.owner = hash(id);
+  await customer.attach(req);
+  if (req.customerId) req.owner = "customer:" + req.customerId;
   next();
 }
 async function login(req, res) {
@@ -38,7 +41,9 @@ async function login(req, res) {
       password.length <= 256 &&
       typeof username === "string",
   );
-  const a = db.prepare("SELECT * FROM admins WHERE username=?").get(username);
+  const a = await db
+    .prepare("SELECT * FROM admins WHERE username=?")
+    .get(username);
   const [salt, expected] = a?.password_hash.split(":") || [token(), ""];
   const key = await derive(password, salt);
   check(
@@ -49,31 +54,29 @@ async function login(req, res) {
   );
   const id = token(),
     maxAge = 12 * 3600000;
-  db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
-  db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
-    hash(id),
-    a.id,
-    Date.now() + maxAge,
-  );
+  await db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
+  await db
+    .prepare("INSERT INTO sessions VALUES(?,?,?)")
+    .run(hash(id), a.id, Date.now() + maxAge);
   res.cookie("qp_admin", id, { ...options, maxAge }).json({ ok: true });
 }
-function valid(req) {
+async function valid(req) {
   const id = read(req, "qp_admin");
   return (
     id &&
-    db
+    (await db
       .prepare("SELECT 1 FROM sessions WHERE hash=? AND expires>?")
-      .get(hash(id), Date.now())
+      .get(hash(id), Date.now()))
   );
 }
-function guard(req, res, next) {
-  check(valid(req), "Qayta kiring", 401);
+async function guard(req, res, next) {
+  check(await valid(req), "Qayta kiring", 401);
   next();
 }
-function logout(req, res) {
-  db.prepare("DELETE FROM sessions WHERE hash=?").run(
-    hash(read(req, "qp_admin")),
-  );
+async function logout(req, res) {
+  await db
+    .prepare("DELETE FROM sessions WHERE hash=?")
+    .run(hash(read(req, "qp_admin")));
   res.clearCookie("qp_admin", options).json({ ok: true });
 }
 module.exports = {

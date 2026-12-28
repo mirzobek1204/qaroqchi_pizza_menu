@@ -5,10 +5,10 @@ const { buildMenu } = require("../services/menu");
 const router = express.Router();
 
 // GET /api/menu — faqat is_active=1 mahsulotlar; is_available=0 bo'lsa mijoz saytida "Tugagan" chiqadi.
-router.get("/", (req, res, next) => {
+router.get("/", async (req, res, next) => {
   try {
     res.set("Cache-Control", "no-cache"); // stop-list o'zgarishi darrov ko'rinsin
-    res.json(buildMenu());
+    res.json(await buildMenu());
   } catch (err) {
     next(err);
   }

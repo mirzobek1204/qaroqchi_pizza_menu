@@ -1,6 +1,6 @@
 {
   "name": "qaroqchi-pizza",
-  "version": "0.1.0",
+  "version": "2.3.0",
   "description": "Qaroqchi Pizza — buyurtma tizimi (mijoz sayti + admin panel + API)",
   "private": true,
   "engines": {
@@ -12,19 +12,32 @@
     "seed": "node server/seed.js",
     "admin": "node server/admin.js",
     "backup": "node server/backup.js",
-    "test": "node --test test/api.test.js",
+    "test": "node --test test/api.test.js test/v23.test.js test/continuation.test.js",
     "e2e": "node test/browser.js",
     "build": "node server/assets.js",
     "lint": "prettier --check server public/*.js admin/*.js test",
-    "preview": "node server/preview.js"
+    "preview": "node server/preview.js",
+    "preview:mock": "node server/preview.js --mock",
+    "e2e:account": "node test/account-browser.js",
+    "preview:devsms": "node server/preview.js --manual-sms",
+    "sms:balance": "node server/check-balance.js",
+    "db:check": "node server/pg-tools.js check",
+    "db:migrate": "node server/pg-tools.js migrate",
+    "db:import": "node server/pg-tools.js import",
+    "db:backup": "node server/pg-tools.js backup",
+    "db:restore": "node server/pg-tools.js restore"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.2.8",
     "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/outfit": "^5.2.8",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "lucide-static": "^1.94.0",
+    "pg": "^8.23.1",
+    "qrcode-terminal": "^0.11.0",
     "sharp": "^0.34.5"
   },
   "devDependencies": {

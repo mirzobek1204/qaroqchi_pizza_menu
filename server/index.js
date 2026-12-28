@@ -9,15 +9,61 @@ const orders = require("./services/orders");
 const settings = require("./services/settings");
 const catalog = require("./services/catalog");
 const telegram = require("./services/telegram");
-require("./migrate")();
+const customer = require("./services/customer");
+const sms = require("./services/sms");
+const { db, pg } = require("./db");
+if (!pg) require("./migrate")();
 const app = express(),
   prod = process.env.NODE_ENV === "production";
+const yandexAssets =
+  "https://yastatic.net/s3/front-maps-static/maps-front-jsapi-3/";
 app.disable("x-powered-by");
+// Only enable this behind a single trusted ingress that sets X-Forwarded-For.
+if (prod && process.env.TRUST_PROXY_HOPS === "1") app.set("trust proxy", 1);
+if (
+  prod &&
+  (!process.env.SESSION_SECRET ||
+    process.env.SESSION_SECRET.length < 32 ||
+    process.env.SESSION_SECRET.startsWith("bu-yerga-"))
+)
+  throw Error("SESSION_SECRET sozlanmagan");
 app.use(
   helmet({
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
     contentSecurityPolicy: {
       directives: {
-        "img-src": ["'self'", "https://images.unsplash.com"],
+        "worker-src": ["'self'", "blob:"],
+        "script-src": [
+          "'self'",
+          "https://api-maps.yandex.ru",
+          yandexAssets,
+          "https://unpkg.com",
+        ],
+        "style-src": [
+          "'self'",
+          "'unsafe-inline'",
+          yandexAssets,
+          "https://unpkg.com",
+        ],
+        "connect-src": [
+          "'self'",
+          "https://api-maps.yandex.ru",
+          "https://*.yandex.ru",
+          "https://*.yandex.com",
+          "https://*.yandex.net",
+          "https://tiles.openfreemap.org",
+          "https://unpkg.com",
+        ],
+        "img-src": [
+          "'self'",
+          "data:",
+          "blob:",
+          "https://images.unsplash.com",
+          "https://*.yandex.ru",
+          "https://*.yandex.com",
+          "https://*.yandex.net",
+          "https://tiles.openfreemap.org",
+        ],
         "frame-ancestors": ["'none'"],
         "upgrade-insecure-requests": prod ? [] : null,
       },
@@ -35,15 +81,40 @@ app.get("/audio/new-order.mp3", (req, res, next) => {
     return next();
   res.status(204).end();
 });
-app.get("/healthz", (req, res) => res.json({ ok: true }));
-app.use(
-  "/uploads",
-  express.static(catalog.uploads, {
-    index: false,
-    immutable: true,
-    maxAge: "30d",
-  }),
-);
+app.get("/healthz", async (req, res) => {
+  try {
+    await db.prepare("SELECT 1 FROM settings LIMIT 1").get();
+    res.json({ ok: true });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
+if (pg)
+  app.get("/uploads/:name", async (req, res, next) => {
+    try {
+      if (!/^[a-f0-9-]{36}\.webp$/.test(req.params.name))
+        return res.sendStatus(404);
+      const row = await db
+        .prepare("SELECT content FROM media WHERE name=?")
+        .get(req.params.name);
+      if (!row) return res.sendStatus(404);
+      res
+        .set("Cache-Control", "public, max-age=2592000, immutable")
+        .type("webp")
+        .send(row.content);
+    } catch (e) {
+      next(e);
+    }
+  });
+else
+  app.use(
+    "/uploads",
+    express.static(catalog.uploads, {
+      index: false,
+      immutable: true,
+      maxAge: "30d",
+    }),
+  );
 app.get("/admin", (req, res) =>
   res.sendFile(path.resolve(__dirname, "../admin/index.html")),
 );
@@ -79,6 +150,10 @@ app.use(
   },
   express.json({ limit: "100kb" }),
 );
+app.get("/api/map-config", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ key: process.env.YANDEX_MAPS_KEY || "" });
+});
 const streams = new Set();
 function stream(admin) {
   return (req, res) => {
@@ -86,8 +161,9 @@ function stream(admin) {
     res.write("retry: 2500\ndata: sync\n\n");
     const client = { res, admin, owner: req.owner };
     streams.add(client);
-    const timer = setInterval(() => {
-      if (admin && !auth.valid(req)) return res.end();
+    const timer = setInterval(async () => {
+      if (admin && !(await auth.valid(req).catch(() => false)))
+        return res.end();
       res.write(": ping\n\n");
     }, 15000);
     res.on("close", () => {
@@ -102,40 +178,166 @@ function notify(owner) {
       s.res.write("data: " + (owner ? "orders" : "menu") + "\n\n");
 }
 const wrap = (fn) => (req, res, next) =>
-  Promise.resolve(fn(req, res)).catch(next);
-app.use("/api/menu", auth.guest, require("./routes/menu"));
+  Promise.resolve(fn(req, res, next)).catch(next);
+app.use("/api/menu", wrap(auth.guest), require("./routes/menu"));
 app.use("/api/promo", require("./routes/promo"));
-app.get("/api/events", auth.guest, stream(false));
-app.get("/api/orders", auth.guest, (req, res) =>
-  res.json(orders.orders(req.owner)),
+app.get("/api/events", wrap(auth.guest), stream(false));
+app.get(
+  "/api/orders",
+  wrap(auth.guest),
+  wrap(async (req, res) => res.json(await orders.orders(req.owner))),
 );
-app.post("/api/orders", limit(20), auth.guest, (req, res) => {
-  settings.check(
-    auth.read(req, "qp_guest"),
-    "Cookie fayllarini yoqing va sahifani yangilang",
-  );
-  const result = orders.create(req.owner, req.body);
-  res.status(result.repeat ? 200 : 201).json(result);
-  if (!result.repeat) {
+app.post(
+  "/api/orders",
+  limit(20),
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    settings.check(
+      auth.read(req, "qp_guest"),
+      "Cookie fayllarini yoqing va sahifani yangilang",
+    );
+    const result = await orders.create(req.owner, req.body, req.customerId);
+    res.status(result.repeat ? 200 : 201).json(result);
+    if (!result.repeat) {
+      notify(req.owner);
+      if (process.env.TELEGRAM_BOT_TOKEN)
+        void telegram(
+          (await orders.orders(req.owner)).find((o) => o.id === result.id),
+        );
+    }
+  }),
+);
+app.post(
+  "/api/orders/:id/review",
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    await orders.review(+req.params.id, req.owner, req.body);
+    res.json({ ok: true });
     notify(req.owner);
-    if (process.env.TELEGRAM_BOT_TOKEN)
-      void telegram(orders.orders(req.owner).find((o) => o.id === result.id));
-  }
-});
-app.post("/api/orders/:id/cancel", auth.guest, (req, res) => {
-  notify(orders.transition(+req.params.id, { status: "cancelled" }, req.owner));
-  res.json({ ok: true });
-});
+  }),
+);
+app.post(
+  "/api/orders/:id/cancel",
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    notify(
+      await orders.transition(
+        +req.params.id,
+        { status: "cancelled" },
+        req.owner,
+      ),
+    );
+    res.json({ ok: true });
+  }),
+);
+app.post(
+  "/api/customer/request-code",
+  limit(5, 60000),
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    if (process.env.SMS_LIVE_ENABLED === "1") {
+      settings.check(
+        req.body.confirmSend === true &&
+          !!auth.read(req, "qp_guest") &&
+          !!req.get("origin"),
+        "SMS yuborishni tasdiqlang",
+        400,
+      );
+      if (!prod)
+        settings.check(
+          ["localhost", "127.0.0.1", "[::1]"].includes(
+            new URL(req.get("origin")).hostname,
+          ),
+          "Ruxsat yo‘q",
+          403,
+        );
+    }
+    res.json(await customer.requestCode(req, res, sms.send));
+  }),
+);
+app.post(
+  "/api/customer/verify",
+  limit(10, 60000),
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    res.json(await customer.verify(req, res));
+  }),
+);
+app.get(
+  "/api/customer/me",
+  wrap(auth.guest),
+  wrap(async (req, res) =>
+    res.json({
+      customer: req.customer ? await customer.profile(req.customer) : null,
+      ...(process.env.DEMO === "1" &&
+        process.env.SMS_PROVIDER === "devsms" &&
+        process.env.SMS_LIVE_ENABLED === "1" && {
+          manualSms: {
+            available: !(await db
+              .prepare("SELECT 1 FROM sms_reservations LIMIT 1")
+              .get()),
+          },
+        }),
+    }),
+  ),
+);
+app.post("/api/customer/logout", wrap(auth.guest), wrap(customer.logout));
+app.post(
+  "/api/customer/profile",
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    settings.check(req.customer, "Avval telefonni tasdiqlang", 401);
+    res.json({
+      ok: true,
+      customer: await customer.update(req.customer, req.body),
+    });
+  }),
+);
 app.post("/api/admin/login", limit(10, 600000), wrap(auth.login));
-app.use("/api/admin", auth.guard);
-app.post("/api/admin/logout", auth.logout);
+app.use("/api/admin", wrap(auth.guard));
+app.post("/api/admin/logout", wrap(auth.logout));
 app.get("/api/admin/events", stream(true));
-app.get("/api/admin/orders", (req, res) => res.json(orders.orders()));
-app.post("/api/admin/orders/:id", (req, res) => {
-  notify(orders.transition(+req.params.id, req.body));
-  res.json({ ok: true });
-});
-app.get("/api/admin/catalog", (req, res) => res.json(catalog.catalog()));
+app.get(
+  "/api/admin/orders",
+  wrap(async (req, res) => res.json(await orders.orders())),
+);
+app.post(
+  "/api/admin/orders/:id",
+  wrap(async (req, res) => {
+    notify(await orders.transition(+req.params.id, req.body));
+    res.json({ ok: true });
+  }),
+);
+app.get(
+  "/api/admin/catalog",
+  wrap(async (req, res) => res.json(await catalog.catalog())),
+);
+app.post(
+  "/api/admin/customers/:id/revoke",
+  wrap(async (req, res) => {
+    await db
+      .prepare("DELETE FROM customer_sessions WHERE customer_id=?")
+      .run(settings.int(+req.params.id, 1));
+    res.json({ ok: true });
+  }),
+);
+app.get(
+  "/api/admin/redemptions/:id",
+  wrap(async (req, res) =>
+    res.json(
+      await db
+        .prepare(
+          "SELECT r.amount,r.created_at,o.order_number,o.status,o.total,o.mode FROM promo_redemptions r JOIN orders o ON o.id=r.order_id WHERE r.promo_id=? ORDER BY r.id DESC",
+        )
+        .all(settings.int(+req.params.id, 1)),
+    ),
+  ),
+);
+app.get("/api/admin/menu-qr.svg", require("./services/qr"));
+app.get(
+  "/api/admin/customers",
+  wrap(async (req, res) => res.json(await customer.list())),
+);
 app.post(
   "/api/admin/upload",
   limit(25),
@@ -145,16 +347,22 @@ app.post(
   }),
   wrap(catalog.upload),
 );
-app.post("/api/admin/catalog", (req, res) => {
-  catalog.modify(req.body);
-  notify();
-  res.json({ ok: true });
-});
-app.post("/api/admin/settings", (req, res) => {
-  settings.save(req.body);
-  notify();
-  res.json({ ok: true });
-});
+app.post(
+  "/api/admin/catalog",
+  wrap(async (req, res) => {
+    await catalog.modify(req.body);
+    notify();
+    res.json({ ok: true });
+  }),
+);
+app.post(
+  "/api/admin/settings",
+  wrap(async (req, res) => {
+    await settings.save(req.body);
+    notify();
+    res.json({ ok: true });
+  }),
+);
 app.use("/api", (req, res) => res.status(404).json({ error: "Topilmadi" }));
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
@@ -175,8 +383,19 @@ if (
   require.main?.filename === path.join(__dirname, "preview.js")
 ) {
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, "127.0.0.1", () =>
-    console.log("Qaroqchi Pizza http://127.0.0.1:" + port),
-  );
+  const host =
+    prod && process.env.BIND_HOST === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1";
+  const ready = pg ? require("./pg-migrate").ready(db) : Promise.resolve();
+  ready
+    .then(() =>
+      app.listen(port, host, () =>
+        console.log("Qaroqchi Pizza http://" + host + ":" + port),
+      ),
+    )
+    .catch(async (e) => {
+      console.error("Database startup failed", e.code || e.name);
+      await db.close();
+      process.exitCode = 1;
+    });
 }
 module.exports = app;

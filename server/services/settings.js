@@ -22,7 +22,7 @@ function local(t = Date.now()) {
     time: d.toISOString().slice(11, 16),
   };
 }
-function until(period, now = Date.now()) {
+async function until(period, now = Date.now()) {
   if (period === "manual") return null;
   if (period === "today" || period === "tomorrow") {
     const midnight = Date.parse(local(now).day + "T00:00:00+05:00");
@@ -30,15 +30,17 @@ function until(period, now = Date.now()) {
       midnight +
       86400000 +
       (period === "tomorrow"
-        ? Number(current().start.slice(0, 2)) * 3600000 +
-          Number(current().start.slice(3)) * 60000
+        ? Number((await current()).start.slice(0, 2)) * 3600000 +
+          Number((await current()).start.slice(3)) * 60000
         : 0)
     );
   }
   return now + int(period, 1, 1440) * 60000;
 }
-function current(now = Date.now()) {
-  const s = store.getSettings();
+async function current(now = Date.now(), rows) {
+  const s = rows
+    ? Object.fromEntries(rows.map((r) => [r.key, r.value]))
+    : await store.getSettings();
   const cfg = JSON.parse(s.platform_config || "{}");
   const r = {
     open: true,
@@ -46,13 +48,25 @@ function current(now = Date.now()) {
     end: "00:00",
     delivery: true,
     pickup: true,
-    fee: Number(s.delivery_fee || 0),
+    fee: 0, // An explicit platform_config.fee overrides free delivery.
     free: Number(s.free_delivery_from || 0),
     prep: 0,
     phones: JSON.parse(
       s.restaurant_phones || '["+998 91 261 30 00","+998 91 260 30 00"]',
     ),
     address: s.restaurant_address || "Tuman markaziy shifoxonasi yonida",
+    restaurantLat: Number(
+      cfg.restaurantLat ||
+        s.restaurant_lat ||
+        process.env.RESTAURANT_LAT ||
+        41.6900375,
+    ),
+    restaurantLng: Number(
+      cfg.restaurantLng ||
+        s.restaurant_lng ||
+        process.env.RESTAURANT_LNG ||
+        60.739171875,
+    ),
     instagram: "https://www.instagram.com/qaroqchi_pizza",
     telegram: "https://t.me/qaroqchi_pizza",
     pause: 0,
@@ -88,7 +102,7 @@ function current(now = Date.now()) {
   r.demo = process.env.DEMO === "1";
   return r;
 }
-function save(b) {
+async function save(b) {
   const r = {};
   for (const k of ["open", "delivery", "pickup"]) {
     check(typeof b[k] === "boolean");
@@ -101,8 +115,19 @@ function save(b) {
   for (const k of ["fee", "free", "prep", "extra"])
     r[k] = int(b[k], 0, ["prep", "extra"].includes(k) ? 360 : 10000000);
   for (const k of ["busy", "pause"])
-    r[k] = b[k] === "keep" ? current()[k] : b[k] ? until(b[k]) : 0;
+    r[k] =
+      b[k] === "keep" ? (await current())[k] : b[k] ? await until(b[k]) : 0;
   r.address = str(b.address, 250, false);
+  r.restaurantLat = Number(b.restaurantLat);
+  r.restaurantLng = Number(b.restaurantLng);
+  check(
+    Number.isFinite(r.restaurantLat) && Math.abs(r.restaurantLat) <= 90,
+    "Kenglikni tekshiring",
+  );
+  check(
+    Number.isFinite(r.restaurantLng) && Math.abs(r.restaurantLng) <= 180,
+    "Uzunlikni tekshiring",
+  );
   check(Array.isArray(b.phones) && b.phones.length <= 5);
   r.phones = b.phones.map((v) => {
     check(
@@ -122,13 +147,15 @@ function save(b) {
       "Havolani tekshiring",
     );
   }
-  r.banners = current().banners;
-  write(r);
+  r.banners = (await current()).banners;
+  await write(r);
 }
-function write(r) {
+async function write(r) {
   const { reason, minutes, demo, banners, ...cfg } = r;
-  db.prepare(
-    "INSERT OR REPLACE INTO settings(key,value) VALUES('platform_config',?)",
-  ).run(JSON.stringify(cfg));
+  await db
+    .prepare(
+      "INSERT INTO settings(key,value) VALUES('platform_config',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    )
+    .run(JSON.stringify(cfg));
 }
 module.exports = { current, save, write, local, until, int, str, check };

@@ -1,5 +1,30 @@
 # Qaroqchi Pizza
 
+## 2026-12-28 · Neon PostgreSQL va Render Free
+
+TLS ulanishi tekshirildi. Ikkala sxemada asl satrlar, 11 indeks va 13 tashqi kalit tekshirildi. Versiyani qayta tekshirish va mahalliy zaxira olish o‘tdi. Ajratilgan sxemada qayta tiklash va server restartidan so‘ng hisob, buyurtma, admin cookie hamda rasm o‘qildi. PostgreSQL va SQLite API testlari 20/20. Neon Chrome sinovlari, promo yangilanishi, SSE, ovoz, hisob, QR, manzil va fikrlar tekshirildi. Yangi buyurtma signali 1449 ms. Bildirishnomalarni zaxira tekshirish 12 205 ms. Render konfiguratsiyasi tayyor. Hosting va pullik SMS ishga tushirilmadi.
+
+## 2026-12-28 · V2.3 jonli tekshiruv natijalari
+
+Port 3000 dagi takroriy preview jarayoni aniqlandi. Zaxira olingach server yangilandi. [Sayt](http://localhost:3000/), [admin](http://localhost:3000/admin), [holat](http://localhost:3000/healthz), menyu va mijoz sessiyasi HTTP 200 qaytardi. Sessiyasiz admin buyurtmalari HTTP 401 qaytardi.
+
+### DevSMS va mijoz hisobi
+
+- [DevSMS V1](https://devsms.uz/docs/api?lang=uz) so‘rov shakli, `Bearer` autentifikatsiyasi, 3 va 4-shablonlar va `Idempotency-Key` tekshirildi. Jonli `GET /api/v1/balance` muvaffaqiyatli tekshirildi. Jonli SMS so‘ralmadi. Yuborish ruxsati, yetkazish va haqiqiy tarif [egasining bitta qo‘lda sinovi](HANDOFF.md) uchun qoldi.
+- Balans band qilinadigan summadan kam bo‘lsa, so‘rov to‘xtaydi. Qo‘lda sinash oynasida pullik SMS ogohlantirishi bor. Kod so‘ralgach qayta yuborish yashiriladi. 214 so‘mlik umumiy limit bir urinishda band qilinadi. 24 soatlik limit o‘tgach ham umumiy limit o‘z-o‘zidan tiklanmaydi.
+- `npm.cmd test` 20/20 o‘tdi. Soxta transportda 59 999 ms va 60 000 ms chegarasi, 180 soniyada kod tugashi, besh xato, bir martalik tasdiqlash, qayta kirish, parallel so‘rovlar, balans xatosi, timeout, sutkalik va jami limit tekshirildi.
+
+### Xaritalar va regressiya
+
+- Haqiqiy Chrome sinovida `localhost` orqali Yandex SDK, CSS va raster plitalari HTTP 200 qaytardi. SDK skriptidagi ortiqcha CORS talabi olib tashlandi. CSP faqat kerakli Yandex statik katalogiga kengaytirildi. `unsafe-eval` yoqilmadi. OpenFreeMap vektor plitalari va MapLibre ishladi. Har ikki xaritada manba yozuvi, marker, nuqta tanlash va sudrash tekshirildi. `127.0.0.1` uchun Yandex 403 berdi va avtomatik OpenFreeMap ishga tushdi.
+- `npm.cmd run e2e` 320–1920 px oralig‘idagi 9 kenglikda o‘tdi. Qidiruv, savat, yetkazish, olib ketish, buyurtma holatlari, SSE, ikki admin oynasi, savdo natijasi, katalog, to‘xtatish va chiqish tekshirildi. Ovoz 111 ms, eslatma 15 148 ms, qabuldan keyin 15,7 soniya jimlik.
+- `npm.cmd run e2e:account` o‘tdi. Avval tashqi so‘rovlar to‘liq bloklanmagani sabab xaritasiz holat sinovi beqaror edi. HTTPS so‘rovlari endi protokol bo‘yicha bloklanadi. Vaqtinchalik bazada registratsiya, kod oynasini qayta ochish, login, profil, manzil roziligi, sevimlilar, promo, tarix, fikrlar, QR, GPS simulyatsiyasi va qo‘lda manzil kiritish tekshirildi. Preview admini yaratilmagan.
+- `node test/recovery.js` o‘tdi. Ovoz ruxsati tiklandi, SSE o‘rniga zaxira so‘rovi 10 405 ms da ishladi. PWA v23-7 keshidagi 13 resurs, oflayn holat va qayta ulanish alohida tekshirildi.
+- `npm.cmd run build`, `npm.cmd run lint`, `node test/verify-menu.js ../.cache/menu.html` o‘tdi. 34 ta yozuvdan 32 tasi narx bilan saytda. Ikkala baza nusxasida migratsiya ikki martadan o‘tdi. SQLite yaxlitligi va tashqi kalitlari xatosiz.
+- Asl `.env` va asosiy baza nazorat summalari o‘zgarmadi. Preview ma’lumotlari saqlandi. Sinov buyurtmalari faqat ajratilgan bazalarda yaratildi. Ushbu sinov vaqtida deploy bajarilmadi.
+
+Quyidagi qaydlar oldingi bosqichlarga tegishli.
+
 ## 2026-12-27 · UI/UX ishlarini keyingi sessiyaga topshirish
 
 - [HANDOFF.md](HANDOFF.md) ichida ishga tushirish, arxitektura, mavjud funksiyalar, cheklovlar va dizayndan keyingi sinovlar yozildi. Keyingi ishni shu fayldan boshlang.
@@ -41,3 +66,81 @@ API 8/8. E2E birinchi tekshiruvda statistikani juda erta o‘qidi. Panel javobin
 - `release/qaroqchi-pizza-v2` GitHub branchi push qilindi.
 - Verified remote SHA `8d516c0847e09e4306ed7c2cef0836bef3ead195`.
 - PR yaratish URL’i GitHub tomonidan berildi, lekin `gh` CLI mavjud emas.
+
+## 2026-12-28 · V2.3.0 map, ordering, promotions and customer access
+
+- Added lazy Yandex Maps JS API 3.0 loading with one SDK promise, Referer-compatible browser key delivery, CSP permissions, exact Beruniy coordinates, branded restaurant and draggable delivery markers, GPS-on-demand, map cleanup, navigation links and a manual fallback.
+- Added checkout location preview, apartment and landmark fields, session persistence, header synchronization, coordinate validation and admin Yandex/Google navigation links. Restaurant coordinates are editable in settings.
+- Added self-hosted Outfit and DM Sans WOFF2 assets, lighter body typography, `Savatga` bag CTAs, mobile overflow fixes and an accessible hidden autoplay stop control.
+- Added campaign-backed promo codes with fixed, percentage and free-delivery discounts, scheduling, limits, scopes, announcements, analytics, pause/archive/duplicate actions, atomic redemption records and the isolated `PIZZA20` preview seed.
+- Added optional phone authentication with hashed OTP records, Eskiz hooks, local mock SMS, resend throttling, expiry, five attempts, revocable 30-day sessions, logout and an authorized admin customer list. Guest checkout remains unchanged.
+- Added `test/v23.test.js`. `npm.cmd test` passes 11/11. `npm.cmd run e2e`, `npm.cmd run lint` and `npm.cmd run build` pass.
+
+Known limitations are restricted-sandbox blocking of external Yandex tiles, absent local Eskiz credentials, and a browser-local address book instead of a server-side multi-address account feature.
+
+## 2026-12-28 · V2.3 davom ettirildi
+
+96 ta ishchi fayl va SQLite bazalarining tekshirilgan mahalliy nusxalari ../.cache/v23-resume-20261228-115533 ichida. Asl .env nusxaga kirmadi. Eski CHECK cheklovi so‘mdagi chegirmani rad etgan. Mijoz buyurtmalari mehmon cookie fayliga bog‘langan, aksiyalar va taomlarda arxiv tugmasi bir xil amalni bajargan. Tuzatishlar va alohida sinovlar boshlandi.
+
+### V2.3 · Jonli ulanishdan oldingi mahalliy tekshiruv
+
+DevSMS V1 transporti loyiha egasi bergan sxema bilan tayyorlandi. SMS kaliti faqat serverda qoladi. Yangi mijoz uchun 3, kirish uchun 4-shablon. Har so‘rovda alohida UUID, tranzaksiyali limit, 180 soniyalik kod, 60 soniya kutish va beshta urinish. Bir martalik sinov chegarasi 214 so‘m. Tashqi balans tekshiruvi tarmoqda EACCES bilan to‘xtadi. Ruxsat xizmati sessiyasi bekor qilingan. Rasmiy hujjatni mustaqil tekshirish va haqiqiy SMS yuborish bajarilmadi. Jonli bazada SMS xarajati bo‘lmadi.
+
+| Yo‘nalish | Holat |
+| --- | --- |
+| DevSMS V1 so‘rov shakli, soxta transport va limit | IMPLEMENTED |
+| Jonli balans va rasmiy hujjat | BLOCKED |
+| Telefon orqali haqiqiy SMS yetib borishi | PARTIAL |
+| Hisob, 30 kunlik sessiya, rozilik bilan manzillar, sevimlilar, tarix, admin nazorati va mehmon savati | IMPLEMENTED |
+| Yetkazish, olib ketish, bepul tarif, promo, tarix, tahlil, navigatsiya va baholash | IMPLEMENTED |
+| Yandex, OpenFreeMap, GPS va markerlar | PARTIAL · simulyatsiya o‘tdi, haqiqiy plitalar tekshirilmadi |
+| Mobil interfeys, PWA keshi, SSE, Web Audio, QR SVG | IMPLEMENTED · telefon apparati va haqiqiy domen tekshiruvi ochiq |
+
+- npm test 18/18. API, OTP, DevSMS soxta javoblari, mablag‘ band qilish, vaqt tugashi, ikki sessiya, ruxsat, chegirmalar va QR.
+- npm run e2e va npm run e2e:account o‘tdi. Chrome 320, 360, 390, 430, 768, 1024, 1366, 1440 va 1920 px. Savat, toifalar, qidiruv, ikki admin oynasi, fikr, xarita simulyatsiyasi va QR tasviri. Web Audio 115 ms, eslatma 15 034 ms. Qabul qilingach 15,7 soniya jimlik.
+- node test/recovery.js o‘tdi. Ovozga qayta ruxsat, ovoz balandligi, o‘chirish va SSE uzilishidan keyin 9 478 ms ichida zaxira yangilanish.
+- npm run build, npm run lint va node test/verify-menu.js ../.cache/menu.html o‘tdi. 34 ta rasm, 32 ta narxli ommaviy mahsulot. Har ikki bazaning alohida nusxasida migratsiya ikki marta bajarildi. integrity_check ok, foreign_key_check bo‘sh.
+- Previewda bosh sahifa, admin va healthz HTTP 200. Admin sessiyasiz buyurtmalar HTTP 401. PWA statik keshi va internet uzilib qaytishi tekshirildi. Asl .env tahrirlanmadi. Push va deploy bajarilmadi.
+
+### Ushbu davomiy sessiyada o‘zgargan fayllar
+
+- `.env.example`
+- `HANDOFF.md`
+- `PROGRESS.md`
+- `README.md`
+- `TODO.md`
+- `admin/index.html`
+- `admin/panel.css`
+- `admin/panel.js`
+- `package-lock.json`
+- `package.json`
+- `public/assets/icons.svg`
+- `public/base.css`
+- `public/common.js`
+- `public/index.html`
+- `public/maps.js`
+- `public/pwa.js`
+- `public/shop.css`
+- `public/shop.js`
+- `public/sw.js`
+- `server/admin.js`
+- `server/assets.js`
+- `server/backup.js`
+- `server/check-balance.js`
+- `server/db.js`
+- `server/index.js`
+- `server/migrate.js`
+- `server/preview.js`
+- `server/services/auth.js`
+- `server/services/catalog.js`
+- `server/services/customer.js`
+- `server/services/devsms.js`
+- `server/services/menu.js`
+- `server/services/orders.js`
+- `server/services/qr.js`
+- `server/services/settings.js`
+- `server/services/sms.js`
+- `test/account-browser.js`
+- `test/browser.js`
+- `test/continuation.test.js`
+- `test/fixture.js`

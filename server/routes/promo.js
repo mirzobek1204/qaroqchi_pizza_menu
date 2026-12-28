@@ -15,10 +15,10 @@ const limiter = rateLimit({
 });
 
 // GET /api/promo/:code — savatda promokod tekshirish (ko'rsatma uchun; yakuniy hisob buyurtmada serverda)
-router.get("/:code", limiter, (req, res, next) => {
+router.get("/:code", limiter, async (req, res, next) => {
   try {
     res.set("Cache-Control", "no-store");
-    const r = checkPromo(req.params.code);
+    const r = await checkPromo(req.params.code);
     if (!r.ok) return res.status(404).json({ error: r.message });
     res.json(r.promo);
   } catch (err) {

@@ -39,7 +39,12 @@ before(async () => {
 });
 after(() => server.close());
 test("Official menu, migration rerun, quote-only drinks", async () => {
-  require("../server/migrate")();
+  if (server.db.schema)
+    assert.equal(
+      await require("../server/pg-migrate").migrate(server.db),
+      "unchanged",
+    );
+  else require("../server/migrate")();
   const { products, categories } = (await req("menu")).data;
   assert.equal(products.length, 32);
   assert.deepEqual(
@@ -131,6 +136,24 @@ test("Concurrent retries, privacy, state transitions and persistence", async () 
     (await req("admin/orders/1", { status: "done" }, admin)).status,
     409,
   );
+  if (server.db.schema) {
+    const { read, dump } = require("../server/pg-tools");
+    const data = read(await dump(server.db));
+    assert.equal(data.rows.orders.length, 1);
+    const otherConnection = require("../server/postgres").open(
+      server.db.schema,
+    ).db;
+    try {
+      assert.equal(
+        (await otherConnection.prepare("SELECT count(*) n FROM orders").get())
+          .n,
+        1,
+      );
+    } finally {
+      await otherConnection.close();
+    }
+    return;
+  }
   const file = DB_PATH + ".backup";
   await backup(server.db, file);
   for (const path of [DB_PATH, file]) {
@@ -180,21 +203,21 @@ test("Stop list, pause, busy and closing preserve existing orders", async () => 
     "2026-11-02",
   );
   for (const period of [30, 60, "today", "tomorrow"])
-    assert.ok(settings.until(period) > before);
+    assert.ok((await settings.until(period)) > before);
   const action = (period) =>
     req("admin/catalog", { action: "stop", id: 1, period }, admin);
   await action(30);
   assert.equal((await req("orders", checkout(), guest)).status, 409);
-  server.db
+  await server.db
     .prepare("UPDATE products SET stop_until=? WHERE id=1")
     .run(before - 1);
   assert.equal((await req("menu")).data.products[0].is_available, true);
-  const base = settings.current();
-  settings.save({ ...base, pause: 30, busy: 60, extra: 15 });
-  assert.equal(settings.current().minutes, 15);
-  assert.equal(settings.current(before + 3700000).minutes, 0);
-  assert.ok(!settings.current(before + 3700000).reason);
-  settings.save({ ...base, open: false });
+  const base = await settings.current();
+  await settings.save({ ...base, pause: 30, busy: 60, extra: 15 });
+  assert.equal((await settings.current()).minutes, 15);
+  assert.equal((await settings.current(before + 3700000)).minutes, 0);
+  assert.ok(!(await settings.current(before + 3700000)).reason);
+  await settings.save({ ...base, open: false });
   assert.equal((await req("orders", checkout(), guest)).status, 409);
   assert.equal(
     (await req("admin/orders/1", { status: "cancelled", reason: "" }, admin))
@@ -211,7 +234,7 @@ test("Stop list, pause, busy and closing preserve existing orders", async () => 
     ).status,
     200,
   );
-  settings.save(base);
+  await settings.save(base);
 });
 test("Upload validation, product creation, banner and archive", async () => {
   const send = (data) => req("admin/upload", data, admin, "image/png");

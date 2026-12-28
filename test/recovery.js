@@ -74,7 +74,7 @@ async function run() {
     );
   } finally {
     await browser?.close();
-    close();
+    await close();
   }
 }
 run().catch((e) => {

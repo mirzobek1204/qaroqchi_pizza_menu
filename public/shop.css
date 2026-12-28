@@ -762,7 +762,9 @@ footer button {
   object-position: center;
   opacity: 0;
   transform: scale(1.03);
-  transition: opacity 1.2s ease, transform 6s ease;
+  transition:
+    opacity 1.2s ease,
+    transform 6s ease;
 }
 .hero-layer.active {
   opacity: 1;
@@ -770,11 +772,14 @@ footer button {
 }
 .hero-shade {
   z-index: 1;
-  background: linear-gradient(90deg, #2c0710 0%, #4a1017cc 38%, #2c071020 78%), linear-gradient(0deg, #1d061080, transparent 50%);
+  background:
+    linear-gradient(90deg, #2c0710 0%, #4a1017cc 38%, #2c071020 78%),
+    linear-gradient(0deg, #1d061080, transparent 50%);
 }
 .hero .copy {
   width: min(620px, 74%);
-  padding: clamp(34px, 6vw, 78px) 0 clamp(34px, 6vw, 70px) clamp(28px, 6vw, 78px);
+  padding: clamp(34px, 6vw, 78px) 0 clamp(34px, 6vw, 70px)
+    clamp(28px, 6vw, 78px);
   z-index: 2;
 }
 .hero h1 {
@@ -1016,6 +1021,52 @@ footer {
   border-radius: 18px;
   padding: 22px;
 }
+.map-preview,
+.footer-map {
+  min-height: 170px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.map-editor {
+  min-height: 300px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.location-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #fff7e9;
+  border: 1px solid #f1dfbc;
+  border-radius: 14px;
+}
+.location-summary svg {
+  color: var(--red);
+  margin-top: 2px;
+}
+.location-summary span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.location-summary small {
+  color: var(--muted);
+}
+.map-actions {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.map-actions > * {
+  flex: 1 1 140px;
+}
+.add-cta {
+  min-width: 0;
+  padding-inline: 12px;
+}
+.footer-google {
+  color: var(--muted);
+}
 .location-card p {
   display: flex;
   gap: 8px;
@@ -1057,7 +1108,12 @@ footer {
     padding: 34px 24px 70px;
   }
   .hero-shade {
-    background: linear-gradient(0deg, #2c0710ee 0%, #2c071080 42%, #2c071020 80%);
+    background: linear-gradient(
+      0deg,
+      #2c0710ee 0%,
+      #2c071080 42%,
+      #2c071020 80%
+    );
   }
   .hero h1 {
     max-width: 9ch;
@@ -1120,5 +1176,253 @@ footer {
   }
   .footer-bottom {
     margin-top: 28px;
+  }
+}
+
+.delivery-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #126443;
+  background: #e5f7eb;
+  font-weight: 700;
+  font-size: 14px;
+  text-align: center;
+  padding: 9px 12px;
+  border-radius: 14px;
+}
+.campaigns {
+  display: grid;
+  gap: 14px;
+  margin: 22px 0;
+}
+.campaign-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 26%) auto;
+  align-items: center;
+  gap: 22px;
+  background: linear-gradient(110deg, #851126, #bf1223);
+  color: #fff;
+  border-radius: 23px;
+  padding: clamp(18px, 3vw, 34px);
+  overflow-wrap: anywhere;
+}
+.campaign-card .eyebrow {
+  color: #ffd674;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+.campaign-card h2 {
+  margin: 6px 0;
+}
+.campaign-card p,
+.campaign-card small {
+  color: #ffece7;
+}
+.campaign-code {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  text-align: center;
+  border: 1px dashed #ffffff80;
+  padding: 12px;
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.campaign-code b {
+  font:
+    700 22px Outfit,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+.campaign-code button {
+  min-height: 34px;
+  padding: 7px 12px;
+  font-size: 13px;
+  color: var(--wine);
+  background: white;
+}
+.campaign-countdown {
+  font-size: 12px;
+}
+.map-preview,
+.footer-map {
+  height: 208px;
+}
+.map-editor {
+  height: clamp(270px, 42dvh, 440px);
+}
+.map-dialog {
+  width: min(680px, 100%);
+}
+.auth-dialog {
+  width: min(440px, 100%);
+}
+.auth-dialog input[name="otp"] {
+  text-align: center;
+  letter-spacing: 0.28em;
+  font: 700 27px Outfit;
+}
+.saved-list .grow {
+  text-align: left;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+.saved-list {
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+}
+.account form {
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--bg);
+}
+.map-actions a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 9px;
+  font-weight: 700;
+}
+.location-card,
+.footer-grid > div,
+.campaign-code,
+.card,
+.grid > * {
+  min-width: 0;
+}
+.card .sizes {
+  border-radius: 14px;
+  gap: 3px;
+}
+.card .sizes button {
+  min-height: 36px;
+  border-radius: 11px;
+}
+.card .sizes .active {
+  background: #fff;
+  color: var(--wine);
+  box-shadow:
+    inset 0 0 0 1px #cb152738,
+    0 1px 6px #8e521521;
+}
+.buy {
+  flex-wrap: wrap;
+}
+.buy .primary {
+  gap: 6px;
+}
+.hero-pause:focus-visible {
+  clip: auto;
+  width: auto;
+  height: auto;
+  right: 0;
+  bottom: 46px;
+  color: var(--wine);
+  padding: 9px;
+}
+.hero-caption {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+@media (min-width: 761px) {
+  #top .profile {
+    display: inline-flex;
+  }
+}
+@media (max-width: 1150px) {
+  #top .profile span {
+    display: none;
+  }
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+  }
+}
+@media (max-width: 930px) {
+  .campaign-card {
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 32%);
+  }
+  .campaign-use {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 760px) {
+  .delivery-note {
+    font-size: 13px;
+  }
+  .campaign-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .campaign-code {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .campaign-countdown {
+    grid-column: 1/-1;
+  }
+  .hero-progress {
+    gap: 3px;
+  }
+  .hero-progress button {
+    width: 18px;
+  }
+  .card .buy {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .buy strong {
+    font-size: 16px;
+  }
+  .buy .primary {
+    min-height: 42px;
+    font-size: 14px;
+  }
+  .card .sizes button {
+    min-width: 45%;
+    padding: 3px;
+    font-size: 11px;
+  }
+  .footer-grid {
+    gap: 26px 14px;
+  }
+}
+
+.hero h1 {
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+.hero .eyebrow {
+  color: #ffe19c;
+}
+@media (max-width: 760px) {
+  .hero-shade {
+    background:
+      linear-gradient(105deg, #24040ed9 0%, #23080e61 80%),
+      linear-gradient(0deg, #240612c9, transparent 60%);
+  }
+  .hero .copy {
+    padding-inline: 20px;
+  }
+  .hero h1 {
+    max-width: 12ch;
+  }
+}
+@media (max-width: 480px) {
+  .hero-progress button {
+    width: 14px;
+  }
+  .hero-highlights {
+    font-size: 11px;
+  }
+  .hero-caption b {
+    flex-basis: 100%;
   }
 }
