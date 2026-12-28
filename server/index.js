@@ -507,7 +507,7 @@ if (
   const host =
     prod && process.env.BIND_HOST === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1";
   const ready = pg
-    ? require("./pg-migrate").ready(db)
+    ? require("./release-v27").prepare(db)
     : process.env.QP_ISOLATED === "1"
       ? auth.syncLocalAdmin()
       : Promise.resolve();
