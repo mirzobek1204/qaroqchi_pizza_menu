@@ -238,7 +238,12 @@ function settingsView() {
   const num = (k, label, max = 10000000) =>
     field(k, label, r[k], `type="number" min="0" max="${max}" required`);
   return `<form id="settings" class="stack"><div class="box stack"><h3>Buyurtma qabul qilish</h3>${businessStatus(r)}${toggle("open", "Buyurtmalarni qabul qilish", r.open)}<small>Vaqtincha to‘xtatish uchun o‘chiring. Qayta boshlash uchun yoqing va tanaffusni tugating.</small>${toggle("automatic", "Ish vaqti bo‘yicha avtomatik qabul qilish", r.automatic)}<div class="row hours">${field("start", "Ochilish", r.start, 'type="time"')}${field("end", "Yopilish", r.end, 'type="time"')}</div><small>Beruniy · Asia/Tashkent. Tun yarmidan o‘tishi mumkin. Teng vaqtlar kun-u tun ishlashni bildiradi. Avtomatik rejim o‘chiq bo‘lsa, jadval qabulni cheklamaydi.</small>${timer("pause", "Tanaffus")}${num("prep", "Tayyorlash vaqti (daqiqa)", 360)}${timer("busy", "Tig‘iz vaqt")}${num("extra", "Tig‘iz vaqtda qo‘shimcha daqiqa", 360)}</div>
- <div class="box stack"><h3>Yetkazish va aloqa</h3>${field("name", "Restoran nomi", r.name, 'required maxlength="80"')}${num("minimum", "Eng kam buyurtma")}${num("deliveryMinutes", "Yetkazish vaqti (daqiqa)", 360)}${toggle("delivery", "Yetkazib berish", r.delivery)}${toggle("pickup", "Olib ketish", r.pickup)}${num("fee", "Yetkazish narxi")}${num("free", "Bepul yetkazish chegarasi (0 — o‘chiq)")}${field("phones", "Telefonlar (vergul bilan)", r.phones.join(", "))}${field("address", "Manzil", r.address)}${field("restaurantLat", "Restoran kengligi", r.restaurantLat, 'type="number" step="any"')}${field("restaurantLng", "Restoran uzunligi", r.restaurantLng, 'type="number" step="any"')}${field("mapUrl", "Google Maps havolasi", r.mapUrl, 'type="url" maxlength="1000"')}${field("telegram", "Telegram", r.telegram)}${field("instagram", "Instagram", r.instagram)}${btn("menu-qr", icon("qr-code") + "Menyu QR-kodi")}</div>${submit()}</form><div class="box" id="alarm">${soundForm()}</div>`;
+ <div class="box stack"><h3>Yetkazish va aloqa</h3>${field("name", "Restoran nomi", r.name, 'required maxlength="80"')}${num("minimum", "Eng kam buyurtma")}${num("deliveryMinutes", "Yetkazish vaqti (daqiqa)", 360)}${toggle("delivery", "Yetkazib berish", r.delivery)}${toggle("pickup", "Olib ketish", r.pickup)}${num("fee", "Yetkazish narxi")}${num("free", "Bepul yetkazish chegarasi (0 — o‘chiq)")}${field("phones", "Telefonlar (vergul bilan)", r.phones.join(", "))}${field("address", "Manzil", r.address)}${field("restaurantLat", "Restoran kengligi", r.restaurantLat, 'type="number" step="any"')}${field("restaurantLng", "Restoran uzunligi", r.restaurantLng, 'type="number" step="any"')}${field("mapUrl", "Google Maps havolasi", r.mapUrl, 'type="url" maxlength="1000"')}${field("telegram", "Telegram", r.telegram)}${field("instagram", "Instagram", r.instagram)}${btn("menu-qr", icon("qr-code") + "Menyu QR-kodi")}</div>${submit()}</form><div class="box" id="alarm">${soundForm()}</div>
+ <form class="box stack" id="change-password"><h3>Admin parolini o‘zgartirish</h3>
+ ${field("current", "Hozirgi parol", "", 'type="password" autocomplete="current-password" maxlength="256" required')}
+ ${field("password", "Yangi parol", "", 'type="password" autocomplete="new-password" minlength="12" maxlength="256" required')}
+ ${field("repeat", "Yangi parolni takrorlang", "", 'type="password" autocomplete="new-password" minlength="12" maxlength="256" required')}
+ <small>Kamida 12 ta belgi kiriting. Saqlagach, barcha qurilmalarda qayta kirish kerak bo‘ladi.</small>${submit("Parolni o‘zgartirish")}</form>`;
 }
 function bannerLine(b = {}) {
   return `<div class="box stack banner" data-image="${esc(b.image)}">${field("title", "Sarlavha", b.title, 'required maxlength="48"')}${field("subtitle", "Izoh", b.subtitle, 'maxlength="90"')}${select(
@@ -611,6 +616,12 @@ document.addEventListener("submit", async (e) => {
     button = e.submitter;
   if (button) button.disabled = true;
   try {
+    if (f.id === "change-password") {
+      if (v.password !== v.repeat) return toast("Yangi parollar mos kelmadi");
+      await api("admin/password", { current: v.current, password: v.password });
+      signOut(true);
+      return toast("Parol o‘zgardi. Yangi parol bilan kiring");
+    }
     if (f.id === "auth") {
       await api("admin/login", { ...v, username: v.username.trim() });
       return await refresh(true);

@@ -1,5 +1,5 @@
 const crypto = require("node:crypto");
-const { db } = require("../db");
+const { db, tx } = require("../db");
 const { check } = require("./settings");
 const customer = require("./customer");
 const hash = (v) => crypto.createHash("sha256").update(v).digest("hex");
@@ -70,10 +70,15 @@ async function login(req, res) {
   );
   const id = token(),
     maxAge = 12 * 3600000;
-  await db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
-  await db
-    .prepare("INSERT INTO sessions VALUES(?,?,?)")
-    .run(hash(id), a.id, Date.now() + maxAge);
+  await tx(async () => {
+    await db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
+    const inserted = await db
+      .prepare(
+        "INSERT INTO sessions(hash,admin,expires) SELECT ?,id,? FROM admins WHERE id=? AND password_hash=?",
+      )
+      .run(hash(id), Date.now() + maxAge, a.id, a.password_hash);
+    check(inserted.changes === 1, "Qayta kiring", 401);
+  });
   res.cookie("qp_admin", id, { ...options, maxAge }).json({ ok: true });
 }
 async function syncLocalAdmin() {
@@ -128,6 +133,48 @@ async function guard(req, res, next) {
   req.adminId = session.admin;
   next();
 }
+async function changePassword(req, res) {
+  const { current, password } = req.body;
+  check(
+    typeof current === "string" &&
+      current.length <= 256 &&
+      typeof password === "string" &&
+      password.trim().length >= 12 &&
+      password.length <= 256 &&
+      current !== password,
+    "Yangi parol avvalgisidan farq qilsin va kamida 12 belgidan iborat bo‘lsin",
+  );
+  const account = await db
+    .prepare("SELECT password_hash FROM admins WHERE id=?")
+    .get(req.adminId);
+  const [salt, stored] = account.password_hash.split(":");
+  const oldKey = await derive(current, salt);
+  check(
+    /^[a-f0-9]{128}$/i.test(stored) &&
+      crypto.timingSafeEqual(oldKey, Buffer.from(stored, "hex")),
+    "Hozirgi parol noto‘g‘ri",
+    400,
+  );
+  const nextSalt = token();
+  const nextKey = await derive(password, nextSalt);
+  await tx(async () => {
+    check(await valid(req), "Qayta kiring", 401);
+    const result = await db
+      .prepare(
+        "UPDATE admins SET password_hash=? WHERE id=? AND password_hash=?",
+      )
+      .run(
+        nextSalt + ":" + nextKey.toString("hex"),
+        req.adminId,
+        account.password_hash,
+      );
+    check(result.changes === 1, "Qayta kiring", 401);
+    await db.prepare("DELETE FROM sessions WHERE admin=?").run(req.adminId);
+    await require("./activity").record("password_changed", null, req.adminId);
+  });
+  require("./events").revoke(req);
+  res.clearCookie("qp_admin", options).json({ ok: true });
+}
 async function logout(req, res) {
   await db
     .prepare("DELETE FROM sessions WHERE hash=?")
@@ -139,6 +186,7 @@ module.exports = {
   login,
   guard,
   logout,
+  changePassword,
   valid,
   hash,
   token,

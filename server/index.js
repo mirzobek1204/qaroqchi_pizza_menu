@@ -340,6 +340,7 @@ app.post(
 );
 app.post("/api/admin/login", limit(10, 600000), wrap(auth.login));
 app.use("/api/admin", wrap(auth.guard));
+app.post("/api/admin/password", limit(6, 600000), wrap(auth.changePassword));
 require("./routes/management")(app, wrap, limit);
 app.post(
   "/api/admin/logout",

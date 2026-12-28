@@ -106,3 +106,29 @@ test("Live orders protected, archive preserves customer receipts", async () => {
   );
   assert.equal((await call("admin/orders")).data.length, 1);
 });
+test("Password rotation requires the current password and invalidates all sessions", async () => {
+  const other = await call("admin/login", site.credentials, "");
+  const body = {
+    current: site.credentials.password,
+    password: crypto.randomUUID(),
+  };
+  assert.equal((await call("admin/password", body, "")).status, 401);
+  assert.equal(
+    (await call("admin/password", { ...body, current: "wrong" })).status,
+    400,
+  );
+  assert.equal((await call("admin/password", body)).status, 200);
+  for (const token of [other.cookie, cookie])
+    assert.equal((await call("admin/orders", undefined, token)).status, 401);
+  assert.equal((await call("admin/login", site.credentials, "")).status, 401);
+  assert.equal(
+    (
+      await call(
+        "admin/login",
+        { ...site.credentials, password: body.password },
+        "",
+      )
+    ).status,
+    200,
+  );
+});
