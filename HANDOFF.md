@@ -1,0 +1,108 @@
+# Qaroqchi Pizza — UI/UX ishlarini davom ettirish
+
+**2026-12-27 · Mahalliy ish holati.** Keyingi sessiyaning vazifasi mijoz sayti va restoran boshqaruv paneli dizaynini yaxshilash. Ikkala interfeys ham ishlaydi. Mavjud buyurtma jarayoni, API, ma’lumotlar, logotip, ovozli bildirishnomalar va sinovlarni saqlang. Foydalanuvchi push va deploy qilmaslikni so‘ragan.
+
+## Ishni boshlash
+
+VS Code ish maydoni `C:\Users\ACER\Downloads\qaroqchi-pizza-stage1`. Ilova uning ichidagi `qaroqchi-pizza` papkasida. Barcha npm buyruqlarini shu papkada bajaring. Yuqori papkadagi `adapt.cjs` avvalgi bir martalik o‘zgartirish skripti, uni qayta ishga tushirmang.
+
+1. [Mijoz sahifasi](http://127.0.0.1:3000/) va [admin paneli](http://127.0.0.1:3000/admin) manzillarini oching. [Server holati](http://127.0.0.1:3000/healthz) ishlasa, ikkinchi serverni ishga tushirish kerak emas. Sessiya tugagach jarayon to‘xtashi mumkin.
+2. Server ishlamasa, PowerShell terminalida quyidagilarni bajaring.
+
+```powershell
+Set-Location 'C:\Users\ACER\Downloads\qaroqchi-pizza-stage1\qaroqchi-pizza'
+node --version
+npm.cmd run preview
+```
+
+Node.js 24+ kerak. Ish joyida Node 26.15.0 va paketlar mavjud. Yangi nusxada paketlar bo‘lmasa, previewdan oldin `npm.cmd ci` va `npm.cmd run build` bajaring. Frontend statik fayllardan ishlaydi. CSS va JavaScript o‘zgarishlarini brauzerni yangilab ko‘ring. Server kodi o‘zgarsa, preview jarayonini qayta boshlang.
+
+3. Admin hisobi kerak bo‘lsa, ilova papkasidagi boshqa terminalda `npm.cmd run admin -- --preview` bajaring. Login 3–40 belgidan iborat bo‘ladi. Lotin harflari, raqamlar, nuqta, pastki chiziq va chiziqcha mumkin. Yangi noyob parol 12–256 belgi bo‘lsin. Parol kiritish yashirin. Standart parol yo‘q. Mavjud hisobni almashtirmang. Avtomatik sinov o‘z vaqtinchalik hisobini yaratadi.
+4. Admin panelida **Ovozni yoqish** tugmasini bosing. Qo‘ng‘iroq belgisidan sinov signalini tekshiring. Buyurtma oqimini tekshirish uchun mijozni boshqa brauzer kontekstida oching. Faqat sinov ma’lumotlarini ishlating.
+
+## Fayllar va ma’lumotlarni saqlash
+
+- Ushbu ilovada alohida Git repozitoriy topilmadi. `git rev-parse --show-toplevel` natijasi `C:/Users/ACER`. Loyiha fayllari yuqori repozitoriyda kuzatilmayapti. `git add .`, `git clean`, `git reset` yoki eski GitHub nusxasi bilan almashtirishdan saqlaning. Ishchi papka asosiy manba.
+- Mahalliy [boshlang‘ich nusxa](../.cache/qaroqchi-ui-baseline-20261227.zip) ilova kodi, statik resurslar, sinovlar, hujjatlar va tanlangan QA rasmlarini saqlaydi. Tiklash zarur bo‘lsa, alohida bo‘sh papkada ochib solishtiring. Unda `.env`, SQLite fayllari, foydalanuvchi yuklamalari yoki `node_modules` yo‘q. Nusxani tarqatmang.
+- `server/preview.js` portni 3000, bazani `data/preview.db` qilib belgilaydi va Telegramni o‘chiradi. Preview bazasi qayta ishga tushganda saqlanadi. Yangi previewda restoran kun-u tun ochiq, yetkazish bepul. UI sinovida mavjud yuklamalarga tegmang. Preview va asosiy ilova odatda bir xil `server/uploads` papkasini ishlatadi.
+- `npm.cmd start`, `npm.cmd run dev`, `npm.cmd run seed` va `npm.cmd run admin` asosiy konfiguratsiyaga murojaat qiladi. Asosiy baza standarti `data/qaroqchi.db`. UI ishlari uchun preview yetarli. Asl `.env`, baza, WAL/SHM fayllari va foydalanuvchi rasmlarini saqlang.
+- SQLite zaxirasi uchun previewda `npm.cmd run backup -- --preview`, asosiy bazada `npm.cmd run backup` ishlatiladi. Yuklangan rasmlar alohida saqlanadi. Asl baza migratsiyasi faqat nusxada sinalgan. Eski bazada yetkazish narxi 15 000 so‘m, rasmiy menyuda bepul. Ishga chiqarishdan oldin egasi narx, ish vaqti va eski promokodlarni tekshirishi kerak.
+
+## Arxitektura
+
+| Qism | Fayllar va vazifa |
+|---|---|
+| Mijoz | `public/index.html`, `public/shop.js`, `public/shop.css`. Banner, tavsiyalar, menyu, mahsulot oynasi, savat, checkout va kuzatuv. |
+| Umumiy UI | `public/base.css` ranglar, Manrope, tugmalar, shakllar, dialog va moslashuv. `public/common.js` API, SVG, matnni xavfsiz chiqarish, dialoglar, SSE va holat yorliqlari. Ikkala sahifaga ta’sir qiladi. |
+| Admin | `admin/index.html`, `admin/panel.js`, `admin/panel.css`. Kirish, statistika, buyurtmalar, katalog, aksiyalar va sozlamalar. `admin/sound.js` ovozni boshqaradi. |
+| Server | `server/index.js` Express 4, Helmet, tezlik cheklovi, so‘rov tekshiruvlari, statik fayllar va SSE. `server/routes/` menyu va promokod tekshiruvi. |
+| Baza | `server/db.js` Node SQLite, WAL, tashqi kalitlar, parametrli so‘rovlar va tranzaksiyalar. `server/migrate.js` bir martalik `platform_v2` hamda `official_2026` o‘zgarishlarini qo‘llaydi. `server/seed.js` eski namunalarni aniqlaydi. |
+| Xizmatlar | `server/services/` ichida `auth.js`, `orders.js`, `menu.js`, `catalog.js`, `settings.js`, `telegram.js`. `server/admin.js` hisob, `server/backup.js` zaxira yaratadi. |
+| Resurslar | `server/assets.js` mahalliy shrift, Lucide SVG va logotipni tayyorlaydi, WebP fayllarini tekshiradi. Yangi ikonka kerak bo‘lsa, ro‘yxatga qo‘shing va build bajaring. |
+
+Frontend oddiy HTML, CSS va JavaScript. Komponentlar shablon satrlari bilan qayta chiziladi. UI ishlarini avval tegishli CSS faylidan boshlang. Tuzilmani o‘zgartirishda `data-act`, maydonlarning `name` qiymatlari, IDlar, dialog, skriptlar tartibi va Playwright selektorlarini birgalikda tekshiring. Dinamik matnlarni `esc()` orqali chiqaring.
+
+### API va muhim qoidalar
+
+- Mijoz uchun `GET /api/menu`, `GET /api/promo/:code`, `GET/POST /api/orders`, `POST /api/orders/:id/cancel` va `GET /api/events` mavjud. Mehmonning `qp_guest` cookie qiymati buyurtma egaligini belgilaydi. Cookie o‘chirilsa, avvalgi buyurtmalar ko‘rinmaydi.
+- Admin uchun `/api/admin/` ostida `login`, `logout`, `orders`, `orders/:id`, `catalog`, `settings`, `upload` va `events` ishlaydi. Parol scrypt bilan xeshlanadi. `qp_admin` HttpOnly, SameSite=Strict, 12 soatlik sessiya. Productionda Secure yoqiladi. Kirish sahifasi ommaviy, ma’lumotlar va boshqaruv API orqali himoyalangan.
+- Buyurtma serverda mahsulot, o‘lcham, mavjudlik, narx, miqdor, chegirma, yetkazish va jami bo‘yicha qayta tekshiriladi. Pullar butun so‘mda. SQLite tranzaksiyasi buyurtma va tarkib nusxalarini saqlaydi. `owner + request_key` va so‘rov xeshi takroriy urinishni nazorat qiladi. Server tasdiqlamaguncha savatni bo‘shatmang.
+- Holatlar `new → accepted → preparing → ready → delivering → done`. Olib ketishda `delivering` o‘tkazib yuboriladi. `ready` bazada `preparing` va `ready=1` bilan ifodalanadi. Mijoz faqat yangi buyurtmani bekor qiladi. Xodim bekor qilish sababini kiritadi. Restoran yopilganda amaldagi buyurtmalar yakunlanadi.
+- SSE yangilanishni bildiradi, mijozlar API orqali yangi ma’lumotni oladi. Qayta ulanish va 12 soniyalik zaxira so‘rovi bor. SSE ulanishlari bitta Node jarayoni xotirasida. Statistika brauzerda haqiqiy buyurtmalardan hisoblanadi. Toshkent vaqti UTC+05, tushum yakunlangan vaqtga bog‘liq.
+
+## Ishlayotgan funksiyalar
+
+**Mijoz.** Manzil tanlash, barcha toifalar bo‘yicha qidiruv, sevimlilar, bannerlar, «Kapitan tanlovi», haqiqiy savdoga asoslangan ommabop taomlar, mahsulot tafsilotlari va qo‘shimchalar bor. Turli o‘lchamlar savatda alohida turadi. Sevimlilar, tanlangan o‘lcham va savat `qaroqchi-` prefiksli localStorage kalitlarida saqlanadi. Checkout maydonlari sahifa xotirasida bo‘lib, miqdor o‘zgarganda saqlanadi. Mehmon buyurtmasi, naqd to‘lov, yetkazish yoki olib ketish, ixtiyoriy GPS, izoh, promokod va jonli kuzatuv ishlaydi.
+
+**Admin.** Bosh sahifada tushum, buyurtma ko‘rsatkichlari, kunlik va haftalik grafiklar, ommabop taomlar va oxirgi buyurtmalar bor. Buyurtmalarni qidirish, filtrlash, vaqt, telefon, xarita, tarkib va bosqichlarni boshqarish mumkin. Menyuda mahsulot qo‘shish, tahrirlash, arxivlash, tiklash, toifalar, tarkib, o‘lcham narxlari va tavsiyalar boshqariladi. Sharp JPG, PNG va WebP rasmlarini 6 MB gacha qabul qilib, WebP ga aylantiradi.
+
+**Restoran.** Stop-list 30 daqiqa, 1 soat, kun oxiri, ertangi ochilish yoki qo‘lda yoqishgacha ishlaydi. Tanaffus, tig‘iz vaqtdagi qo‘shimcha daqiqalar va stop-list muddatlari so‘rov vaqtida hisoblanadi. Umumiy kundalik jadval, ochish/yopish, yetkazish, olib ketish, haq, bepul yetkazish chegarasi, aloqa, ijtimoiy havolalar, promokodlar va sakkiztagacha banner sozlanadi.
+
+**Ovoz.** Faqat tizimga kirgan adminda ishlaydi. Yangi buyurtma uchun darhol, kutilayotgan buyurtmalar qolsa taxminan 15 soniyada qayta chalinadi. Web Locks, BroadcastChannel va mahalliy xotira bitta brauzer profilidagi oynalarni muvofiqlashtiradi. Boshqa qurilmalar mustaqil ishlaydi. Banner, hisoblagich, tab sarlavhasi, ovoz balandligi, ovozni o‘chirish, sinash, bloklanganda qayta urinish va chiqishda to‘xtashni saqlang.
+
+## UI/UX uchun manbalar va ochiq masalalar
+
+- Asl `public/assets/logo-1.png` saqlangan. `logo.webp` uning yengil nusxasi. `banner.webp` va `food/0.webp` dan `food/33.webp` gacha bo‘lgan tasvirlar ImageGen orqali yaratilgan. Haqiqiy restoran fotosuratlari keyinchalik almashtirilishi mumkin.
+- `Qaroqchi-Brief`, `Qaroqchi-Codex.zip`, `MASTER-PROMPT.md` va beshta dizayn rasmi avvalgi bosqichda topilmadi. Yangi sessiyada kelgan bo‘lsa, qayta tekshiring. Asl vizual namunalar bilan moslik tasdiqlanmagan.
+- Matnlar o‘zbek lotin yozuvida. Ranglar `#C81022`, `#950F1D`, `#FFBE19`, `#FFFAF3`, `#FFFFFF`, `#171717`. Taomlar asosiy e’tiborda bo‘lsin. Mobil pastki navigatsiya, desktop savat paneli, klaviatura fokusi, dialog yopilishi va kichik ekranlarda tugmalarni tekshiring. Mobil adminda aksiyalar hozir beshinchi tugma sifatida ko‘rinadi. To‘rt asosiy tugmali dizaynga o‘tilsa, aksiyalarga kirish saqlansin.
+- [Rasmiy menyu](https://qaroqchipizzamenyu.netlify.app/) mahalliy `../.cache/menu.html` bilan tekshirilgan. [Eski sayt](https://qaroqchipizza.netlify.app/) ma’lumot uchun. `server/menu.json` boshlang‘ich import manbasi. Migratsiyadan keyin baza boshqaradi. JSON tahriri mavjud bazaga avtomatik tatbiq etilmaydi.
+- 7 toifa va 34 mahsulot bor. 12 pitsa, 3 doner, 2 burger, 3 hot dog, 5 lavash, 3 qo‘shimcha, 6 ichimlik. 68 narx tasdiqlangan. Pitsalar 25/35/40/48 cm uchun 45 000/80 000/100 000/120 000 so‘m. Gazli va energetik ichimlik guruhlari narxsiz, telefon orqali so‘raladi. Uydirma narx, reyting yoki chegirma qo‘shmang.
+- `audio/new-order.mp3` yoki `public/audio/new-order.mp3` topilmagani sabab Web Audio ikki signalli zaxira ishlaydi. Jismoniy karnay, yopiq brauzer, OS uyqu rejimi hamda haqiqiy telefonlarda ovoz tasdiqlanmagan.
+- Telegram serverda `TELEGRAM_BOT_TOKEN` va `TELEGRAM_CHAT_ID` orqali sozlanadi. Faqat mahalliy mock sinalgan. Ruxsatsiz haqiqiy xabar yubormang. Telegram xatosi saqlangan buyurtmani bekor qilmaydi. Qayta yuborish navbati yo‘q.
+- Hozir naqd to‘lov va bitta jarayonli mahalliy server ishlaydi. Katta tarixda admin barcha yozuvlarni qayta oladi. Kelgusida sahifalash va serverda statistikani hisoblashni ko‘rib chiqish mumkin. Production uchun HTTPS, proksi, SSE buferlash, doimiy disk, zaxira va maxfiylikni alohida tekshirish kerak. Joylashtirish ushbu topshiriqqa kirmaydi.
+
+## Qayta tekshirish
+
+Asosiy rasmlar — [mijoz mobil](qa/customer-390.png), [mijoz desktop](qa/customer-1366.png), [admin mobil](qa/admin-390.png), [admin desktop](qa/admin-1366.png), [mahsulot](qa/product-mobile.png), [savat](qa/cart-mobile.png), [kuzatuv](qa/tracking-mobile.png), [buyurtmalar](qa/orders-mobile.png). E2E test bir xil nomdagi rasmlarni yangilaydi. Eski ko‘rinishni taqqoslash uchun mahalliy ZIP nusxasidan foydalaning.
+
+```powershell
+npm.cmd test
+npm.cmd run e2e
+node test/recovery.js
+node test/verify-menu.js ../.cache/menu.html
+npm.cmd run lint
+npm.cmd run build
+```
+
+`test/fixture.js` vaqtinchalik bazalar va yuklamalarni `qa/isolated-*` ichida yaratadi, Telegramni o‘chiradi, tasodifiy port va maxsus test adminidan foydalanadi. Playwright odatda mahalliy Chrome bilan ishlaydi. `npm.cmd run lint` Prettier formatini tekshiradi. Alohida TypeScript tekshiruvi yo‘q.
+
+**Oldingi to‘liq sinov natijalari.** API 9/9, Chrome E2E, recovery, rasmiy menyu solishtiruvi, format, JS sintaksisi va build o‘tgan. Tekshirilgan kengliklar 320, 360, 390, 430, 768, 1024, 1366, 1440 va 1920 px. Ikki admin oynasida birinchi signal 86 ms, takrorlanish 15 031 ms, qabuldan keyin 15,7 soniya jimlik kuzatilgan. Ikki buyurtmadan biri rad etilganda eslatma davom etgan, qolganini mijoz bekor qilgach to‘xtagan. SSE uzilganda zaxira yangilanish 10 933 ms bo‘lgan. Bu o‘lchovlar test muhitiga tegishli.
+
+**Topshirish tekshiruvi.** Mijoz, admin kirish sahifasi, health va menyu HTTP 200, katalog 34 ta mahsulot, sessiyasiz admin buyurtmalari HTTP 401. Hujjatlash vaqtida to‘liq E2E qayta bajarilmadi. Qo‘shimcha ma’lumotlar [README.md](README.md) va [PROGRESS.md](PROGRESS.md) ichida.
+
+## 2026-12-28 V2.0 davomiy sessiya holati
+
+Premium customer homepage yangilandi. Hero endi to‘rtta lokal food backgroundli cinematic
+carousel, stationary Uzbek CTA, accessibility label, autoplay pause va mobile swipe bilan
+ishlaydi. Hero ostida category card rail, keyin Kapitan tanlovi, promo/service section,
+menu va light footer chiqadi. Footer to‘rt ustunli, social/phone/hours/location va dinamik
+copyright year bilan ishlaydi.
+
+Customer API’da narxsiz ikki ichimlik guruhi yashiriladi. Ularning database va admin
+katalog yozuvlari saqlanadi. PWA uchun `public/manifest.webmanifest`, `public/sw.js`,
+`public/pwa.js` qo‘shildi. Service worker faqat public static assetlarni cache qiladi.
+
+Tekshiruv natijasi `npm.cmd test` 9/9, `npm.cmd run e2e` PASS, `npm.cmd run build` PASS.
+Mahalliy preview `http://127.0.0.1:3000/`, admin `http://127.0.0.1:3000/admin`.
+Keyingi sessiya `TODO.md` dagi xarita, Telegram, combo, QR, feedback, production hosting
+va authentic photography ishlaridan davom etadi.

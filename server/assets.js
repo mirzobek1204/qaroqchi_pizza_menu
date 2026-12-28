@@ -1,0 +1,42 @@
+const fs = require("node:fs");
+const sharp = require("sharp");
+async function build() {
+  const dest = "public/assets/";
+  const names =
+    "map-pin search heart shopping-bag user-round chevron-down chevron-right chevron-left plus minus x trash-2 arrow-right phone clock-3 bike store navigation circle-check check clipboard-list layout-grid pizza settings bell bell-ring volume-2 volume-x log-out chart-no-axes-column tag pen-line pause play archive rotate-ccw star crown flame package-check banknote timer truck circle-x receipt-text badge-percent sliders-horizontal cooking-pot compass utensils menu refresh-cw upload lock-keyhole".split(
+      " ",
+    );
+  const symbols = names.map(
+    (n) =>
+      '<symbol id="' +
+      n +
+      '" viewBox="0 0 24 24">' +
+      fs
+        .readFileSync("node_modules/lucide-static/icons/" + n + ".svg", "utf8")
+        .split(/<svg[^>]*>/)[1]
+        .split("</svg>")[0] +
+      "</symbol>",
+  );
+  fs.writeFileSync(
+    dest + "icons.svg",
+    '<svg xmlns="http://www.w3.org/2000/svg">' + symbols.join("") + "</svg>",
+  );
+  fs.copyFileSync(
+    "node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2",
+    dest + "manrope.woff2",
+  );
+  for (const [dir, name] of [
+    ["lucide-static", "lucide"],
+    ["@fontsource-variable/manrope", "manrope"],
+  ])
+    fs.copyFileSync("node_modules/" + dir + "/LICENSE", dest + name + ".txt");
+  await sharp(dest + "logo-1.png")
+    .resize(220)
+    .webp({ quality: 95 })
+    .toFile(dest + "logo.webp");
+  for (const p of require("./menu.json"))
+    await sharp("public" + p.imagePath).metadata();
+  await sharp(dest + "banner.webp").metadata();
+  console.log("34 ta tasvir, banner, shrift, logotip va belgilar tayyor");
+}
+build();

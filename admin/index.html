@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Qaroqchi Pizza В· Boshqaruv</title>
+    <link rel="icon" href="/assets/logo.webp" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/base.css" />
+    <link rel="stylesheet" href="/admin/panel.css" />
+    <script defer src="/common.js"></script>
+    <script defer src="/admin/sound.js"></script>
+    <script defer src="/admin/panel.js"></script>
+    <script defer src="/pwa.js"></script>
+  </head>
+  <body>
+    <div id="login"></div>
+    <div id="panel" hidden>
+      <aside></aside>
+      <main>
+        <header class="between">
+          <h1></h1>
+          <div class="row" id="tools"></div>
+        </header>
+        <div id="network" hidden class="warn">
+          Aloqa uzildi. Qayta ulanish kutilmoqda.
+        </div>
+        <div id="pending" aria-live="polite"></div>
+        <div id="warning"></div>
+        <div id="content"></div>
+      </main>
+    </div>
+    <dialog aria-label="Boshqaruv"></dialog>
+    <div id="notice" hidden role="status"></div>
+  </body>
+</html>

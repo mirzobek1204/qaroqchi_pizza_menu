@@ -1,0 +1,334 @@
+[
+  {
+    "category": 0,
+    "name": "Qaroqchi Mix Pizza",
+    "description": "Pomidor sous · Motsarella · Mol go‘shti · Kurka go‘shti · Peperoni · Zaytun · Bulg‘or qalampiri",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/0.webp",
+    "isFeatured": true
+  },
+  {
+    "category": 0,
+    "name": "Go‘shtli Pizza",
+    "description": "Pomidor sous · Motsarella · Mol go‘shti · Bedana tuxum · Bulg‘or qalampiri",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/1.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Tovuq Go‘shtli Pizza",
+    "description": "Pomidor sous · Motsarella · Tovuq go‘shti",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/2.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Sezar Pizza",
+    "description": "Sezar sous · Motsarella · Parmezan · Bedana tuxum · Salat bargi",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/3.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Pepperoni Pizza",
+    "description": "Pomidor sous · Motsarella · Peperoni kolbasa",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/4.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Xoxland Pizza",
+    "description": "Pomidor sous · Motsarella · Xoxland · Qiyma · Zaytun · Bulg‘or qalampiri",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/5.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Gribnoy Pizza",
+    "description": "Pomidor sous · Motsarella · Qo‘ziqorin · Zaytun · Bulg‘or qalampiri",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/6.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Barbekyu Pizza",
+    "description": "Pomidor sous · Motsarella · Barbekyu sous · Peperoni · Qiyma · Zaytun · Pomidor",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/7.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Kapitan Barbossa Pizza",
+    "description": "Pomidor sous · Motsarella · Mol go‘shti · Qiyma · Kolbasa · Pomidor · Bulg‘or qalampiri",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/8.webp",
+    "isFeatured": true
+  },
+  {
+    "category": 0,
+    "name": "Sirniy Pizza",
+    "description": "Pishloqli sous · Motsarella · Kolbasa",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/9.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Jek Chittak Pizza",
+    "description": "Pomidor sous · Teryaki · Qiyma · Kolbasa · Zaytun · Pomidor · Qo‘ziqorin",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/10.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 0,
+    "name": "Assorti Pizza",
+    "description": "Pomidor sous · Motsarella · Mol go‘shti · Qiyma · Peperoni · Zaytun · Bulg‘or qalampiri",
+    "sizes": [
+      ["25 cm", 45000],
+      ["35 cm", 80000],
+      ["40 cm", 100000],
+      ["48 cm", 120000]
+    ],
+    "imagePath": "/assets/food/11.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 1,
+    "name": "Doner",
+    "description": "Mol go‘shtli · Pomidor sous · Pomidor · Bodring · Chips",
+    "sizes": [["Oddiy", 30000]],
+    "imagePath": "/assets/food/12.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 1,
+    "name": "Big Doner",
+    "description": "Mol go‘shtli · Pomidor sous · Pomidor · Bodring · Chips",
+    "sizes": [["Oddiy", 35000]],
+    "imagePath": "/assets/food/13.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 1,
+    "name": "Big Pro Max Doner",
+    "description": "Mol go‘shtli · Pomidor sous · Pomidor · Bodring · Chips",
+    "sizes": [["Oddiy", 40000]],
+    "imagePath": "/assets/food/14.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 2,
+    "name": "Chizburger",
+    "description": "Mol go‘shtli kotlet · Sariq pishloq · Sarimsoqli sous · Pomidor · Bodring · Salat",
+    "sizes": [["Oddiy", 30000]],
+    "imagePath": "/assets/food/15.webp",
+    "isFeatured": true
+  },
+  {
+    "category": 2,
+    "name": "Dvaynoy Burger",
+    "description": "2x Mol go‘shtli kotlet · Sarimsoqli sous · Pomidor · Bodring · Salat",
+    "sizes": [["Oddiy", 40000]],
+    "imagePath": "/assets/food/16.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 3,
+    "name": "Hot Dog",
+    "description": "Sosiska · Mayonez · Ketchup · Pishloqli sous · Pomidor · Bodring · Istakka ko‘ra kimchi",
+    "sizes": [["Oddiy", 15000]],
+    "imagePath": "/assets/food/17.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 3,
+    "name": "Dvaynoy Hot Dog",
+    "description": "2x Sosiska · Mayonez · Ketchup · Pishloqli sous · Pomidor · Bodring · Istakka ko‘ra kimchi",
+    "sizes": [["Oddiy", 18000]],
+    "imagePath": "/assets/food/18.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 3,
+    "name": "Sirniy Hot Dog",
+    "description": "2x Sosiska · Xoxland pishlog‘i · Mayonez · Ketchup · Pishloqli sous · Pomidor · Bodring",
+    "sizes": [["Oddiy", 20000]],
+    "imagePath": "/assets/food/19.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 4,
+    "name": "Lavash",
+    "description": "Mol go‘shti · Pomidor sous · Mayonez · Pomidor · Bodring · Chips",
+    "sizes": [["Oddiy", 35000]],
+    "imagePath": "/assets/food/20.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 4,
+    "name": "Big Lavash",
+    "description": "Mol go‘shti · Pomidor sous · Mayonez · Pomidor · Bodring · Chips",
+    "sizes": [["Oddiy", 40000]],
+    "imagePath": "/assets/food/21.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 4,
+    "name": "Sirniy Lavash",
+    "description": "Mol go‘shti · Pomidor sous · Mayonez · Pomidor · Bodring · Chips · Xoxland pishlog‘i",
+    "sizes": [["Oddiy", 40000]],
+    "imagePath": "/assets/food/22.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 4,
+    "name": "Tandir Lavash",
+    "description": "Mol go‘shti · Pomidor sous · Mayonez · Pomidor · Bodring · Chips · Oq kunjut · Tuxum sarig‘i",
+    "sizes": [["Oddiy", 40000]],
+    "imagePath": "/assets/food/23.webp",
+    "isFeatured": true
+  },
+  {
+    "category": 4,
+    "name": "Big Tandir Lavash",
+    "description": "Mol go‘shti · Pomidor sous · Mayonez · Pomidor · Bodring · Chips · Oq kunjut · Tuxum sarig‘i",
+    "sizes": [["Oddiy", 45000]],
+    "imagePath": "/assets/food/24.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 5,
+    "name": "Kartoshka Fri",
+    "description": "",
+    "sizes": [["Oddiy", 15000]],
+    "imagePath": "/assets/food/25.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 5,
+    "name": "Kartofel Derevenskiy",
+    "description": "Uy uslubida pishirilgan kartoshka",
+    "sizes": [["Oddiy", 15000]],
+    "imagePath": "/assets/food/26.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 5,
+    "name": "Nagetsi",
+    "description": "Tovuq go‘shtli · Panko · Klear",
+    "sizes": [["Oddiy", 20000]],
+    "imagePath": "/assets/food/27.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 6,
+    "name": "Ko‘k Choy",
+    "description": "",
+    "sizes": [["Oddiy", 5000]],
+    "imagePath": "/assets/food/28.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 6,
+    "name": "Qora Choy",
+    "description": "",
+    "sizes": [["Oddiy", 5000]],
+    "imagePath": "/assets/food/29.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 6,
+    "name": "Kopuchino",
+    "description": "",
+    "sizes": [["Oddiy", 7000]],
+    "imagePath": "/assets/food/30.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 6,
+    "name": "Limon Choy",
+    "description": "",
+    "sizes": [["Oddiy", 10000]],
+    "imagePath": "/assets/food/31.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 6,
+    "name": "Coca-Cola / Fanta / Sprite",
+    "description": "Mirinda, Lipton, Mountain Dew ham mavjud",
+    "sizes": [],
+    "imagePath": "/assets/food/32.webp",
+    "isFeatured": false
+  },
+  {
+    "category": 6,
+    "name": "Energetik Ichimliklar",
+    "description": "Adrenaline Rush, Flash va boshqalar",
+    "sizes": [],
+    "imagePath": "/assets/food/33.webp",
+    "isFeatured": false
+  }
+]
