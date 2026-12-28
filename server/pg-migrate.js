@@ -7,6 +7,25 @@ const sql = fs
   .readFileSync(path.join(__dirname, "migrations/001.sql"), "utf8")
   .replaceAll("\r\n", "\n");
 const checksum = createHash("sha256").update(sql).digest("hex");
+const v2 = fs
+  .readFileSync(path.join(__dirname, "migrations/002.sql"), "utf8")
+  .replaceAll("\r\n", "\n");
+const secondChecksum = createHash("sha256").update(v2).digest("hex");
+async function upgrade(client, origin) {
+  const row = (
+    await client.query("SELECT checksum FROM schema_migrations WHERE version=2")
+  ).rows[0];
+  if (row) {
+    check(row.checksum === secondChecksum);
+    return "unchanged";
+  }
+  await client.query(v2);
+  await client.query(
+    "INSERT INTO schema_migrations(version,checksum,origin) VALUES(2,$1,$2)",
+    [secondChecksum, origin],
+  );
+  return "upgraded";
+}
 function check(ok) {
   if (!ok) throw Error("Migration verification failed");
 }
@@ -106,7 +125,7 @@ async function migrate(db, source, origin = "fresh") {
         (origin !== row.origin || origin === "restore")
       )
         throw Error("Target schema already initialized");
-      return "unchanged";
+      return upgrade(client, origin);
     }
     if (!source) throw Error("Missing source");
     await client.query(
@@ -120,6 +139,8 @@ async function migrate(db, source, origin = "fresh") {
     await client.query(
       "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL, origin TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
     );
+    await upgrade(client, origin);
+    source.rows.activity ??= [];
     await load(client, source);
     await client.query(
       "INSERT INTO schema_migrations(version,checksum,origin) VALUES (1,$1,$2)",
@@ -137,5 +158,9 @@ async function ready(db) {
     )
   ).rows[0];
   check(row?.checksum === checksum);
+  const second = await db.query(
+    "SELECT checksum FROM " + db.schema + ".schema_migrations WHERE version=2",
+  );
+  check(second.rows[0]?.checksum === secondChecksum);
 }
 module.exports = { snapshot, verify, migrate, ready, checksum };

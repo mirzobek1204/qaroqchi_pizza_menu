@@ -1,3 +1,15 @@
+# V2.6 · Joylashtirishga tayyorgarlik
+
+Ushbu relizda deploy bajarilmadi. `render.yaml` avtomatik deployni o‘chiradi. Kelajakdagi alohida ruxsatli yangilashdan oldin bazani zaxiralang, [002 migratsiyasini](NEON_MIGRATION.md) sinang. Bir nechta jarayonda `QP_LISTEN_URL` ayni PostgreSQL bazasining to‘g‘ridan-to‘g‘ri, TLS bilan himoyalangan ulanishi bo‘lishi kerak. Tranzaksion pooler LISTEN uchun mos emas. Proksi SSE ni buferlamasin. Heartbeat 10 soniya, ulanishda holat qayta olinadi.
+
+`GOOGLE_MAPS_BROWSER_KEY` faqat brauzer uchun. [Google tavsiyalari](https://developers.google.com/maps/api-security-best-practices) asosida kerakli sayt va APIlargagina ruxsat bering. Lokal sinov manzillari `http://localhost:3240/*` va `http://127.0.0.1:3240/*`. Maps JavaScript API, Places API (New) va [Geocoding](https://developers.google.com/maps/documentation/javascript/geocoding) uchun billing va aktivatsiyani tekshiring. Advanced Marker uchun `GOOGLE_MAPS_MAP_ID` sozlang. Demo Map ID faqat sinov uchun. Maxfiy server kalitini brauzer parametrlariga bermang.
+
+---
+
+## Tarixiy qaydlar
+
+Quyida oldingi versiyalar saqlangan. V2.6 uchun yuqoridagi ko‘rsatmalar amal qiladi.
+
 # Render Free · Qaroqchi Pizza 2.3
 
 [render.yaml](render.yaml) konfiguratsiyasi tayyor. Hali deploy qilinmagan. GitHub’da [reliz tarmog‘i](https://github.com/mirzobek1204/qaroqchi_pizza_menu/tree/release/qaroqchi-pizza-v2) tanlanadi. Blueprintni qo‘llash birinchi deployni boshlashi mumkin. [Render Free](https://render.com/docs/free) xizmatida 15 daqiqa kiruvchi trafik bo‘lmasa server uyquga ketadi. Mahalliy disk vaqtinchalik. Doimiy mavjudlik talab qilinganda ushbu cheklovni hisobga oling.

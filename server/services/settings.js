@@ -14,26 +14,48 @@ function int(v, min = 0, max = 10000000) {
   check(Number.isInteger(v) && v >= min && v <= max, "Sonni tekshiring");
   return v;
 }
+const timeFormat = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Tashkent",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 function local(t = Date.now()) {
-  const d = new Date(t + 5 * 3600000); // Asia/Tashkent (UTC+05)
-  return {
-    day: d.toISOString().slice(0, 10),
-    weekday: d.getUTCDay(),
-    time: d.toISOString().slice(11, 16),
-  };
+  const [day, time] = timeFormat.format(t).split(" ");
+  return { day, time, weekday: new Date(day + "T00:00Z").getUTCDay() };
+}
+function schedule(r, now) {
+  const active = r.open && (r.delivery || r.pickup);
+  r.reason = !active
+    ? "Buyurtma qabul qilish to‘xtatilgan"
+    : r.pause > now
+      ? "Buyurtmalar vaqtincha to‘xtatilgan"
+      : "";
+  r.nextOpening = null;
+  if (!active) return;
+  const candidate = Math.max(now, r.pause || 0);
+  const { day, time } = local(candidate);
+  const inside =
+    !r.automatic ||
+    r.start === r.end ||
+    (r.start < r.end
+      ? time >= r.start && time < r.end
+      : time >= r.start || time < r.end);
+  if (!inside) {
+    r.reason ||= "Restoran hozir yopiq";
+    const start = Date.parse(day + "T" + r.start + ":00+05:00");
+    r.nextOpening = start > candidate ? start : start + 86400000;
+  } else if (candidate > now) r.nextOpening = candidate;
 }
 async function until(period, now = Date.now()) {
   if (period === "manual") return null;
   if (period === "today" || period === "tomorrow") {
-    const midnight = Date.parse(local(now).day + "T00:00:00+05:00");
-    return (
-      midnight +
-      86400000 +
-      (period === "tomorrow"
-        ? Number((await current()).start.slice(0, 2)) * 3600000 +
-          Number((await current()).start.slice(3)) * 60000
-        : 0)
-    );
+    const start =
+      (period === "tomorrow" && (await current(now)).start) || "00:00";
+    return Date.parse(local(now).day + "T" + start + ":00+05:00") + 86400000;
   }
   return now + int(period, 1, 1440) * 60000;
 }
@@ -44,8 +66,9 @@ async function current(now = Date.now(), rows) {
   const cfg = JSON.parse(s.platform_config || "{}");
   const r = {
     open: true,
-    start: "00:00",
-    end: "00:00",
+    start: "",
+    end: "",
+    automatic: Boolean(cfg.start && cfg.end),
     delivery: true,
     pickup: true,
     fee: 0, // An explicit platform_config.fee overrides free delivery.
@@ -54,19 +77,14 @@ async function current(now = Date.now(), rows) {
     phones: JSON.parse(
       s.restaurant_phones || '["+998 91 261 30 00","+998 91 260 30 00"]',
     ),
+    name: "Qaroqchi Pizza",
+    minimum: 0,
+    deliveryMinutes: 0,
     address: s.restaurant_address || "Tuman markaziy shifoxonasi yonida",
-    restaurantLat: Number(
-      cfg.restaurantLat ||
-        s.restaurant_lat ||
-        process.env.RESTAURANT_LAT ||
-        41.6900375,
-    ),
-    restaurantLng: Number(
-      cfg.restaurantLng ||
-        s.restaurant_lng ||
-        process.env.RESTAURANT_LNG ||
-        60.739171875,
-    ),
+    mapUrl: "",
+    restaurantLat: s.restaurant_lat || process.env.RESTAURANT_LAT || 41.6900375,
+    restaurantLng:
+      s.restaurant_lng || process.env.RESTAURANT_LNG || 60.739171875,
     instagram: "https://www.instagram.com/qaroqchi_pizza",
     telegram: "https://t.me/qaroqchi_pizza",
     pause: 0,
@@ -76,28 +94,26 @@ async function current(now = Date.now(), rows) {
     ...cfg,
   };
   if (s.platform_banners) r.banners = JSON.parse(s.platform_banners);
-  const { time, weekday } = local(now);
-  if (!cfg.start && s.working_hours) {
+  for (const key of ["restaurantLat", "restaurantLng"])
+    if (r[key] != null) r[key] = Number(r[key]);
+  if (
+    !Number.isFinite(r.restaurantLat) ||
+    !Number.isFinite(r.restaurantLng) ||
+    Math.abs(r.restaurantLat) > 90 ||
+    Math.abs(r.restaurantLng) > 180
+  )
+    r.restaurantLat = r.restaurantLng = null;
+  const { weekday } = local(now);
+  if (!Object.hasOwn(cfg, "start") && s.working_hours) {
     const h = JSON.parse(s.working_hours)[weekday];
     if (h) {
+      r.automatic = true;
       r.start = h.open;
       r.end = h.close;
       if (h.closed) r.open = false;
     }
   }
-  const hours =
-    r.start === r.end ||
-    (r.start < r.end
-      ? time >= r.start && time < r.end
-      : time >= r.start || time < r.end);
-  r.reason =
-    !r.open || (!r.delivery && !r.pickup)
-      ? "Buyurtmalar qabul qilinmayapti"
-      : r.pause > now
-        ? "Buyurtmalar vaqtincha to‘xtatilgan"
-        : !hours
-          ? "Hozir ish vaqti emas"
-          : "";
+  schedule(r, now);
   r.minutes = r.prep + (r.busy > now ? r.extra : 0);
   r.demo = process.env.DEMO === "1";
   return r;
@@ -108,26 +124,60 @@ async function save(b) {
     check(typeof b[k] === "boolean");
     r[k] = b[k];
   }
+  const prior = await current();
+  r.name = str(b.name ?? prior.name, 80);
+  r.minimum = int(b.minimum ?? prior.minimum);
+  r.deliveryMinutes = int(b.deliveryMinutes ?? prior.deliveryMinutes, 0, 360);
+  r.automatic = b.automatic ?? Boolean(b.start && b.end);
+  check(typeof r.automatic === "boolean");
   for (const k of ["start", "end"]) {
-    check(/^([01]\d|2[0-3]):[0-5]\d$/.test(str(b[k], 5)));
-    r[k] = b[k];
+    r[k] = str(b[k] ?? "", 5, false);
+    check(
+      !r[k] || /^([01]\d|2[0-3]):[0-5]\d$/.test(r[k]),
+      "Ish vaqtini tekshiring",
+    );
   }
+  check(
+    (r.start && r.end) || (!r.automatic && !r.start && !r.end),
+    "Ochilish va yopilish vaqtini kiriting",
+  );
   for (const k of ["fee", "free", "prep", "extra"])
     r[k] = int(b[k], 0, ["prep", "extra"].includes(k) ? 360 : 10000000);
   for (const k of ["busy", "pause"])
-    r[k] =
-      b[k] === "keep" ? (await current())[k] : b[k] ? await until(b[k]) : 0;
+    r[k] = b[k] === "keep" ? prior[k] : b[k] ? await until(b[k]) : 0;
   r.address = str(b.address, 250, false);
-  r.restaurantLat = Number(b.restaurantLat);
-  r.restaurantLng = Number(b.restaurantLng);
+  for (const k of ["restaurantLat", "restaurantLng"]) {
+    const value = b[k];
+    r[k] = value == null || value === "" ? null : value;
+    check(
+      r[k] === null ||
+        (Number.isFinite(r[k]) &&
+          Math.abs(r[k]) <= (k === "restaurantLat" ? 90 : 180)),
+      "Koordinatani tekshiring",
+    );
+  }
   check(
-    Number.isFinite(r.restaurantLat) && Math.abs(r.restaurantLat) <= 90,
-    "Kenglikni tekshiring",
+    (r.restaurantLat === null) === (r.restaurantLng === null),
+    "Ikkala koordinatani kiriting",
   );
-  check(
-    Number.isFinite(r.restaurantLng) && Math.abs(r.restaurantLng) <= 180,
-    "Uzunlikni tekshiring",
-  );
+  r.mapUrl = str(b.mapUrl ?? prior.mapUrl, 1000, false);
+  if (r.mapUrl) {
+    let url;
+    try {
+      url = new URL(r.mapUrl);
+    } catch {}
+    check(
+      url?.protocol === "https:" &&
+        !url.username &&
+        !url.password &&
+        !url.port &&
+        ((["www.google.com", "google.com"].includes(url.hostname) &&
+          /^\/maps(\/|$)/.test(url.pathname)) ||
+          ["maps.google.com", "maps.app.goo.gl"].includes(url.hostname) ||
+          (url.hostname === "goo.gl" && url.pathname.startsWith("/maps/"))),
+      "Google Maps havolasini tekshiring",
+    );
+  }
   check(Array.isArray(b.phones) && b.phones.length <= 5);
   r.phones = b.phones.map((v) => {
     check(
@@ -147,11 +197,10 @@ async function save(b) {
       "Havolani tekshiring",
     );
   }
-  r.banners = (await current()).banners;
   await write(r);
 }
 async function write(r) {
-  const { reason, minutes, demo, banners, ...cfg } = r;
+  const { reason, nextOpening, minutes, demo, banners, ...cfg } = r;
   await db
     .prepare(
       "INSERT INTO settings(key,value) VALUES('platform_config',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",

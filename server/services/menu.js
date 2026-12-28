@@ -67,6 +67,14 @@ async function buildMenu() {
     categories,
     products,
     campaigns: publicCampaigns(campaigns),
+    nextCampaign:
+      campaigns
+        .flatMap((p) => [
+          Date.parse(p.starts_at || p.valid_from),
+          Date.parse(p.expires_at || p.valid_until),
+        ])
+        .filter((t) => t > Date.now())
+        .sort((a, b) => a - b)[0] || null,
     popular: popular.map((r) => r.id),
   };
 }

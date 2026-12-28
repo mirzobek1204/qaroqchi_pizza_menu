@@ -44,6 +44,16 @@ async function login(req, res) {
   const a = await db
     .prepare("SELECT * FROM admins WHERE username=?")
     .get(username);
+  if (
+    !a &&
+    process.env.QP_ISOLATED === "1" &&
+    (!process.env.LOCAL_ADMIN_LOGIN || !process.env.LOCAL_ADMIN_PASSWORD)
+  )
+    check(
+      false,
+      "Lokal admin uchun .env faylida LOCAL_ADMIN_LOGIN va LOCAL_ADMIN_PASSWORD ni sozlang",
+      503,
+    );
   const [salt, expected] = a?.password_hash.split(":") || [token(), ""];
   const key = await derive(password, salt);
   check(
@@ -60,17 +70,56 @@ async function login(req, res) {
     .run(hash(id), a.id, Date.now() + maxAge);
   res.cookie("qp_admin", id, { ...options, maxAge }).json({ ok: true });
 }
+async function syncLocalAdmin() {
+  if (process.env.QP_ISOLATED !== "1") return false;
+  const username = String(process.env.LOCAL_ADMIN_LOGIN || "");
+  const password = String(process.env.LOCAL_ADMIN_PASSWORD || "");
+  if (!username && !password) return false;
+  check(/^[a-zA-Z0-9_.-]{3,40}$/.test(username), "LOCAL_ADMIN_LOGIN noto‘g‘ri");
+  check(
+    password.length >= 12 && password.length <= 256,
+    "LOCAL_ADMIN_PASSWORD kamida 12 belgidan iborat bo‘lishi kerak",
+  );
+  const current = await db
+    .prepare("SELECT id,password_hash FROM admins WHERE username=?")
+    .get(username);
+  const [oldSalt, oldHash] = current?.password_hash.split(":") || [];
+  let unchanged = false;
+  if (oldSalt && oldHash?.length === 128) {
+    const checkKey = await derive(password, oldSalt);
+    unchanged = crypto.timingSafeEqual(checkKey, Buffer.from(oldHash, "hex"));
+  }
+  if (unchanged) return false;
+  const salt = token();
+  const key = await derive(password, salt);
+  const hashValue = salt + ":" + key.toString("hex");
+  if (!current) {
+    await db
+      .prepare(
+        "INSERT INTO admins(username,password_hash,created_at) VALUES(?,?,?)",
+      )
+      .run(username, hashValue, new Date().toISOString());
+    return true;
+  }
+  await db
+    .prepare("UPDATE admins SET password_hash=? WHERE id=?")
+    .run(hashValue, current.id);
+  await db.prepare("DELETE FROM sessions WHERE admin=?").run(current.id);
+  return true;
+}
 async function valid(req) {
   const id = read(req, "qp_admin");
   return (
     id &&
     (await db
-      .prepare("SELECT 1 FROM sessions WHERE hash=? AND expires>?")
+      .prepare("SELECT admin FROM sessions WHERE hash=? AND expires>?")
       .get(hash(id), Date.now()))
   );
 }
 async function guard(req, res, next) {
-  check(await valid(req), "Qayta kiring", 401);
+  const session = await valid(req);
+  check(session, "Qayta kiring", 401);
+  req.adminId = session.admin;
   next();
 }
 async function logout(req, res) {
@@ -88,5 +137,6 @@ module.exports = {
   hash,
   token,
   derive,
+  syncLocalAdmin,
   read,
 };

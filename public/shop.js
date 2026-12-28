@@ -1,4 +1,4 @@
-﻿let menu,
+let menu,
   r,
   products = [],
   selected = read("sizes", {}),
@@ -8,10 +8,6 @@
   cat = 0,
   query = "",
   onlyFav = false,
-  slide = 0,
-  heroTimer,
-  heroSlides = [],
-  heroPaused = false,
   detail,
   orders = [],
   view = "",
@@ -90,26 +86,28 @@ const nav = (a, i, l) =>
     "plain " + a,
     l,
   );
+const wordmark =
+  '<a class="brand" href="/" aria-label="Qaroqchi Pizza"><img src="/assets/logo.webp" width="54" height="54" alt=""><span>QAROQCHI<em>PIZZA</em></span></a>';
 function topbar() {
+  const phone = r.phones[0];
   $("#top").innerHTML =
-    brand +
+    wordmark +
+    `<nav class="links">${btn("home", "Bosh sahifa", "plain")}${btn("cat:0", "Menyu", "plain")}<a href="#about">Biz haqimizda</a><a href="#aloqa">Aloqa</a></nav>` +
+    (phone
+      ? `<a href="tel:${esc(phone.replace(/\s/g, ""))}" class="btn primary phone">${icon("phone", 16)}${esc(phone)}</a>`
+      : "") +
     btn(
       "location",
       icon("map-pin") +
         '<span><small>Yetkazish manzili</small><b id="address"></b></span>' +
-        icon("chevron-down", 16),
+        icon("chevron-down", 15),
       "plain location",
     ) +
-    `<label class="search">${icon("search")}<input type="search" id="search" placeholder="Taom izlash" aria-label="Taom izlash" value="${esc(query)}"></label>` +
+    `<label class="search">${icon("search", 18)}<input type="search" id="search" placeholder="Taom izlash" aria-label="Taom izlash" value="${esc(query)}"></label>` +
     btn("favorites", icon("heart"), "round hearts", "Sevimlilar") +
     nav("orders", "clipboard-list", "Buyurtmalar") +
     nav("profile", "user-round", customerSession ? "Profilim" : "Kirish") +
-    btn(
-      "cart",
-      icon("shopping-bag") + 'Savat<b class="badge"></b>',
-      "primary cart",
-      "Savat",
-    );
+    nav("cart", "shopping-bag", "Savat");
   $("#mobile").innerHTML =
     nav("home", "layout-grid", "Menyu") +
     nav("cart", "shopping-bag", "Savat") +
@@ -123,52 +121,69 @@ function topbar() {
     window.scrollTo(0, 0);
   };
 }
+let otpRules = { resend: 60, lifetime: 180 };
+const guestAction = () =>
+  btn("close", "Mehmon sifatida davom etish", "plain red guest");
 function openCustomerAuth(change = false) {
   view = "auth";
   if (!change && lastOtp?.expires > Date.now()) {
     loginPhone = lastOtp.phone;
-    otpDeadline = lastOtp.expires - 120000;
+    otpDeadline =
+      lastOtp.retry ??
+      lastOtp.expires - (otpRules.lifetime - otpRules.resend) * 1000;
     return showOtp();
   }
   sheet(
-    `<form id="customer-phone" class="stack"><h2>Telefon orqali kirish</h2><p>Kirish yoki ro‘yxatdan o‘tish uchun telefon raqamingizni tasdiqlang.</p>
-    <label>Telefon raqami<input name="customer_phone" type="tel" autocomplete="tel" placeholder="+998 XX XXX XX XX" value="${esc(loginPhone || draft.phone)}" required></label>
+    `<form id="customer-phone" class="stack"><span class="auth-icon">${icon("phone")}</span><h2>Telefon orqali kirish</h2><p>Raqamingizni tasdiqlash uchun SMS kod yuboramiz.</p>
+    <label>Telefon raqami<input name="customer_phone" type="tel" inputmode="tel" aria-describedby="phone-error" autocomplete="tel" placeholder="+998 XX XXX XX XX" value="${esc(formatPhone(loginPhone || draft.phone))}" required><small id="phone-error" class="red" role="alert"></small></label>
     <label>Ismingiz (yangi mijozlar uchun)<input name="customer_name" maxlength="70" minlength="2" autocomplete="name" value="${esc(loginName)}"></label>
     ${manualSms ? `<small class="warn">${manualSms.available ? "Haqiqiy pullik SMS faqat bir marta yuboriladi. Raqamni tekshiring." : "SMS sinov limiti tugadi. Qayta yuborish o‘chirilgan."}</small>` : ""}
-    <button class="primary full" ${manualSms?.available === false ? "disabled" : ""}>SMS kod yuborish</button><small>Mehmon sifatida ham buyurtma berishingiz mumkin.</small></form>`,
+    <button class="primary full" ${manualSms?.available === false ? "disabled" : ""}>SMS kod yuborish</button>${guestAction()}</form>`,
     "auth-dialog",
   );
 }
 async function requestOtp(button) {
   if (button.disabled || otpPending) return;
-  if (lastOtp?.phone === loginPhone && lastOtp.expires - 120000 > Date.now())
+  if (lastOtp?.phone === loginPhone && (lastOtp.retry ?? 0) > Date.now())
     return openCustomerAuth();
   otpPending = true;
   button.disabled = true;
   const phone = loginPhone;
+  const label = button.textContent;
+  button.textContent = "Yuborilmoqda…";
+  button.setAttribute("aria-busy", "true");
   try {
     const data = await api("customer/request-code", {
       phone,
       confirmSend: true,
     });
     if (manualSms) manualSms.available = false;
-    rememberOtp({ phone, expires: Date.now() + 180000 });
+    otpDeadline = Date.now() + otpRules.resend * 1000;
+    rememberOtp({
+      phone,
+      retry: otpDeadline,
+      expires: Date.now() + otpRules.lifetime * 1000,
+    });
     if (!dialog.open || !button.isConnected) return;
-    otpDeadline = Date.now() + 60000;
+
     showOtp(data.devCode);
   } finally {
     otpPending = false;
-    if (button.isConnected) button.disabled = false;
+    if (button.isConnected) {
+      button.disabled = false;
+      button.textContent = label;
+      button.removeAttribute("aria-busy");
+    }
   }
 }
 function showOtp(devCode) {
   sheet(
-    `<form id="customer-otp" class="stack"><h2>SMS kodni kiriting</h2><p>${esc(loginPhone)} · Kod 3 daqiqa amal qiladi.</p>
+    `<form id="customer-otp" class="stack"><h2>SMS kodni kiriting</h2><p>${esc(loginPhone)} · Kod ${otpRules.lifetime / 60} daqiqa amal qiladi.</p>
     <input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-label="SMS kodi">
     ${devCode ? `<small class="warn">Mahalliy sinov kodi: ${esc(devCode)}</small>` : ""}
     <label>Ismingiz (yangi mijozlar uchun)<input name="customer_name" maxlength="70" minlength="2" value="${esc(loginName)}"></label>
     <button class="primary full">Tasdiqlash</button>
-    ${manualSms ? "<small>Sinov limiti bir dona SMS. Qayta yuborish o‘chirilgan.</small>" : btn("customer-resend", "Qayta yuborish", "light") + btn("change-phone", "Raqamni o‘zgartirish", "plain")}</form>`,
+    ${manualSms ? "<small>Sinov limiti bir dona SMS. Qayta yuborish o‘chirilgan.</small>" : btn("customer-resend", "Qayta yuborish", "light") + btn("change-phone", "Raqamni o‘zgartirish", "plain")}${guestAction()}</form>`,
     "auth-dialog",
   );
   $("[name=otp]", dialog).focus();
@@ -191,6 +206,7 @@ async function refreshCustomer() {
   const state = await api("customer/me");
   if (request !== identityRequest) return;
   customerSession = state.customer;
+  otpRules = state.otpRules || otpRules;
   manualSms = state.manualSms;
   if (previous?.id !== customerSession?.id) {
     orders = [];
@@ -233,6 +249,7 @@ function profile() {
 async function reloadIdentity() {
   stopEvents?.();
   generation++;
+  orderGeneration++;
   await refreshCustomer();
   closeSheet();
   topbar();
@@ -241,7 +258,7 @@ async function reloadIdentity() {
   stopEvents = connect("", refresh);
 }
 const contacts = () =>
-  `<div class="stack"><h3>Qaroqchi Pizza</h3><p>${esc(r.address)}</p><span>${icon("clock-3", 17)} ${r.start === r.end ? "Kun-u tun" : r.start + " – " + r.end}${r.minutes ? " · Tayyorlash " + r.minutes + " daqiqa" : ""}</span>${r.phones.map((n) => `<a href="tel:${esc(n.replace(/\s/g, ""))}">${icon("phone", 16)} ${esc(n)}</a>`).join("")}<div class="row">${["instagram", "telegram"].map((k) => (r[k] ? `<a href="${esc(r[k])}" rel="noopener" target="_blank">${k === "instagram" ? "Instagram" : "Telegram"}</a>` : "")).join("")}</div></div>`;
+  `<div class="stack"><h3>${esc(r.name)}</h3><p>${esc(r.address)}</p><span>${icon("clock-3", 17)} ${esc(hoursText(r))}${r.minutes ? " · Tayyorlash " + r.minutes + " daqiqa" : ""}</span>${r.phones.map((n) => `<a href="tel:${esc(n.replace(/\s/g, ""))}">${icon("phone", 16)} ${esc(n)}</a>`).join("")}<div class="row">${["instagram", "telegram"].map((k) => (r[k] ? `<a href="${esc(r[k])}" rel="noopener" target="_blank">${k === "instagram" ? "Instagram" : "Telegram"}</a>` : "")).join("")}</div></div>`;
 function updateBadge() {
   for (const b of $$(".badge")) {
     b.textContent = cart.reduce((n, x) => n + x.qty, 0);
@@ -261,50 +278,32 @@ function featured(p) {
     "mini",
   );
 }
-function hero() {
-  const fallback = [
-    [
-      "/assets/food/0.webp",
-      "Issiq pitsa",
-      "Yangi pishirilgan, cho‘ziluvchan pishloq bilan",
-    ],
-    [
-      "/assets/food/15.webp",
-      "Chizburger",
-      "Yumshoq bulochka va shirali go‘sht",
-    ],
-    [
-      "/assets/food/12.webp",
-      "Grilda tayyorlangan doner",
-      "Mazali go‘sht, yangi sabzavotlar",
-    ],
-    ["/assets/food/20.webp", "Yangi lavash", "Issiq, to‘yimli va tez tayyor"],
-  ];
-  const managed = (r.banners || [])
-    .map((x) => ({ ...x, image: x.image || by(x.product)?.image }))
-    .filter((x) => x.image)
-    .slice(0, 8)
-    .map((x, i) => [
-      x.image,
-      x.title || fallback[i % 4][1],
-      x.subtitle || fallback[i % 4][2],
-    ]);
-  heroSlides = managed.length ? managed : fallback;
-  slide = Math.max(0, Math.min(slide, heroSlides.length - 1));
-  const layers = heroSlides
-    .map(
-      ([image], i) =>
-        `<img class="hero-layer ${i === slide ? "active" : ""}" src="${esc(image)}" alt="" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'}>`,
-    )
-    .join("");
-  return `<section class="hero" id="hero" aria-roledescription="carousel" aria-label="Qaroqchi Pizza taqdimoti"><div class="hero-stage">${layers}</div><div class="hero-shade"></div><div class="copy"><span class="eyebrow">${icon("compass", 18)} HAQIQIY TA'M · QAROQCHI PIZZA</span><h1>Eng mazali taomlar <span>siz uchun!</span></h1><p>Sevimli taomingizni tanlang va bir necha qadamda buyurtma bering.</p>${btn("cat:0", "Menyuni ko‘rish " + icon("arrow-right", 18), "primary hero-cta")}<div class="hero-highlights"><span>${icon("bike", 16)} Tez yetkazib berish</span><span>${icon("badge-check", 16)} Sifatli mahsulotlar</span><span>${icon("chef-hat", 16)} Professional oshpazlar</span></div></div><div class="hero-controls"><div class="hero-progress">${heroSlides.map((_, i) => `<button type="button" data-act="slide:${i}" class="${i === slide ? "on" : ""}" aria-label="${i + 1}-slayd"><i></i></button>`).join("")}</div>${btn("prev-slide", icon("chevron-left"), "round", "Oldingi slayd")}${btn("next-slide", icon("chevron-right"), "round", "Keyingi slayd")}${btn("hero-pause", "Avto aylanishni to‘xtatish", "sr-only hero-pause", "Avto aylanishni to‘xtatish")}</div></section><section class="hero-caption"><b>${esc(heroSlides[slide][1])}</b><span>${esc(heroSlides[slide][2])}</span></section>`;
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+function recommendationsBanner() {
+  const burger = products.find(
+    (p) => /burger/i.test(p.category) && p.is_available,
+  );
+  const banners = (r.banners || [])
+    .map((b) => ({ ...b, image: b.image || by(b.product)?.image }))
+    .filter((b) => b.image);
+  if (burger)
+    banners.push({
+      title: "Yana nimadir mazali?",
+      subtitle:
+        "Burger, doner va boshqa sevimli taomlaringizni ham ko‘rib chiqing.",
+      image: burger.image,
+      category: burger.category_id,
+    });
+  if (!banners.length) return "";
+  return `<section class="offers rail" aria-label="Tavsiyalar">${banners.map((b) => `<article class="offer"><img loading="lazy" decoding="async" src="${esc(b.image)}" alt=""><div><h2>${esc(b.title)}</h2><p>${esc(b.subtitle)}</p>${btn(by(b.product) ? "product:" + Number(b.product) : "cat:" + (b.category || 0), "Ko‘rish " + icon("arrow-right", 16), "gold")}</div></article>`).join("")}</section>`;
 }
 function campaignMarkup() {
   const campaigns = (menu?.campaigns || []).filter(
     (x) => x.public_announcement,
   );
   if (!campaigns.length) return "";
-  return `<section class="campaigns" aria-label="Aksiyalar">${campaigns.map((c) => `<article class="campaign-card" data-expires="${esc(c.expires_at || "")}"><div><span class="eyebrow">MAXSUS TAKLIF</span><h2>${esc(c.title || "Qaroqchi Pizza aksiyasi")}</h2><p>${esc(c.description || c.label || "")}</p><small>${c.type === "percent" ? c.value + "% chegirma" : c.type === "fixed" ? money(c.value) + " chegirma" : "Yetkazish bepul"}${c.min_subtotal ? " · Min. " + money(c.min_subtotal) : ""}</small></div><div class="campaign-code"><b>${esc(c.code)}</b><button type="button" data-act="copy-promo:${esc(c.code)}">${icon("copy", 16)} Nusxalash</button><span class="campaign-countdown">Vaqt cheksiz</span></div><button type="button" class="gold campaign-use" data-act="use-promo:${esc(c.code)}">Hozir foydalanish</button></article>`).join("")}</section>`;
+  const food = products.find((p) => p.is_available && p.image);
+  return `<section class="campaigns" aria-label="Aksiyalar">${campaigns.map((c) => `<article class="campaign-card" data-expires="${esc(c.expires_at || "")}">${food ? photo(food, "campaign-photo") : ""}<div><span class="eyebrow">MAXSUS TAKLIF</span><h2>${esc(c.title || "Qaroqchi Pizza aksiyasi")}</h2><p>${esc(c.description || c.label || "")}</p><small>${c.type === "percent" ? c.value + "% chegirma" : c.type === "fixed" ? money(c.value) + " chegirma" : "Yetkazish bepul"}${c.min_subtotal ? " · Min. " + money(c.min_subtotal) : ""}</small></div><div class="campaign-code"><b>${esc(c.code)}</b><button type="button" data-act="copy-promo:${esc(c.code)}">${icon("copy", 16)} Nusxalash</button><span class="campaign-countdown">Vaqt cheksiz</span></div><button type="button" class="gold campaign-use" data-act="use-promo:${esc(c.code)}">Hozir foydalanish</button></article>`).join("")}</section>`;
 }
 function startCampaignTimers() {
   clearInterval(promoCampaignTimer);
@@ -313,9 +312,14 @@ function startCampaignTimers() {
       const end = Date.parse(card.dataset.expires);
       const out = $(".campaign-countdown", card);
       if (!out || !end) return;
-      const left = Math.max(0, end - Date.now());
+      const left = Math.max(0, end - serverNow());
       if (!left) {
+        const rail = card.parentElement;
         card.remove();
+        if (!rail.childElementCount) {
+          rail.remove();
+          clearInterval(promoCampaignTimer);
+        }
         return;
       }
       const h = Math.floor(left / 3600000),
@@ -326,64 +330,66 @@ function startCampaignTimers() {
         : "Muddati tugagan";
     });
   tick();
-  promoCampaignTimer = setInterval(tick, 1000);
-}
-function startHero() {
-  clearInterval(heroTimer);
-  const root = $("#hero");
-  if (!root || heroSlides.length < 2) return;
-  let paused = false;
-  const advance = (next) => {
-    slide = (next + heroSlides.length) % heroSlides.length;
-    $$(".hero-layer", root).forEach((el, i) =>
-      el.classList.toggle("active", i === slide),
-    );
-    $$(".hero-progress button", root).forEach((el, i) =>
-      el.classList.toggle("on", i === slide),
-    );
-    const caption = $(".hero-caption");
-    if (caption)
-      caption.innerHTML = `<b>${esc(heroSlides[slide][1])}</b><span>${esc(heroSlides[slide][2])}</span>`;
-  };
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-    heroTimer = setInterval(() => {
-      if (!document.hidden && !dialog.open && !paused && !heroPaused)
-        advance(slide + 1);
-    }, 6000);
-  root.addEventListener("mouseenter", () => {
-    paused = true;
-  });
-  root.addEventListener("mouseleave", () => {
-    paused = false;
-  });
-  root.addEventListener(
-    "touchstart",
-    (e) => {
-      root.dataset.touchX = e.changedTouches[0].clientX;
-    },
-    { passive: true },
-  );
-  root.addEventListener(
-    "touchend",
-    (e) => {
-      const start = Number(root.dataset.touchX),
-        end = e.changedTouches[0].clientX;
-      if (Math.abs(end - start) > 45) advance(slide + (end < start ? 1 : -1));
-    },
-    { passive: true },
-  );
+  if ($(".campaign-card[data-expires]:not([data-expires=''])"))
+    promoCampaignTimer = setInterval(tick, 1000);
 }
 function sizes(p) {
-  return p.sizes.length > 1
-    ? `<div class="sizes">${p.sizes.map((s) => btn("size:" + p.id + ":" + s.id, esc(s.label), size(p) === s ? "active" : "", "", 'aria-pressed="' + (size(p) === s) + '"')).join("")}</div>`
-    : "";
+  if (!p.sizes.length) return "";
+  if (p.sizes.length === 1)
+    return `<strong class="single-price">${money(price(p))}</strong>`;
+  return `<div class="variants" role="group" aria-label="O‘lcham va narx">${p.sizes.map((s) => btn("size:" + p.id + ":" + s.id, `<i></i><span>${esc(s.label)}</span><b>${money(price(p, s)).replace(/\s/g, "\u202f")}</b>`, size(p) === s ? "active" : "", "", 'aria-pressed="' + (size(p) === s) + '"')).join("")}</div>`;
+}
+function selectedQty(p) {
+  return cart.find((x) => x.id === p.id && x.sizeId === size(p)?.id)?.qty || 0;
+}
+function buyAction(p) {
+  if (!p.is_available || !size(p))
+    return btn(
+      "product:" + p.id,
+      p.is_available ? "Narxni so‘rang" : "Tugagan",
+      "full light",
+    );
+  const qty = selectedQty(p);
+  return qty
+    ? counter(qty, "p" + p.id)
+    : btn(
+        "add:" + p.id,
+        icon("shopping-bag", 16) + "Savatga",
+        "primary full add-cta",
+        "Savatga qo‘shish",
+      );
+}
+function segments(p) {
+  if (p.sizes.length < 2) return "";
+  const cm = p.sizes.every((s) => /^\d+\s*cm$/i.test(s.label));
+  return `<div class="segments ${cm ? "cm" : ""}" role="group" aria-label="O‘lcham">${p.sizes.map((s) => btn("size:" + p.id + ":" + s.id, esc(cm ? parseInt(s.label, 10) : s.label), size(p) === s ? "active" : "", s.label, `aria-pressed="${size(p) === s}"`)).join("")}</div>`;
 }
 function card(p) {
-  return `<article class="card">${fav(p)}${btn("product:" + p.id, photo(p) + `<h3>${esc(p.name)}</h3>`, "cover")}<p>${esc(text(p))}</p>${sizes(p)}<div class="between buy">${size(p) && p.is_available ? `<strong>${money(price(p))}</strong>${btn("add:" + p.id, icon("shopping-bag", 18) + "Savatga", "primary add-cta", "Savatga qo‘shish")}` : btn("product:" + p.id, p.is_available ? "Narxni so‘rang" : "Tugagan", "full")}</div></article>`;
+  return `<article class="card" data-product="${p.id}">${fav(p)}${p.discount_percent ? `<span class="sale">−${p.discount_percent}%</span>` : ""}${btn("product:" + p.id, photo(p) + `<h3>${esc(p.name)}</h3>`, "cover")}<p>${esc(text(p))}</p>${segments(p)}<div class="buy-row"><strong class="selected-price" aria-live="polite">${size(p) ? money(price(p)) : ""}</strong><div class="buy">${buyAction(p)}</div></div></article>`;
 }
-function promoSection() {
-  if (!r?.address) return "";
-  return `<section class="promo-grid" aria-label="Qaroqchi Pizza afzalliklari"><div class="promo-main"><img src="/assets/banner.webp" alt="Issiq pitsa" loading="lazy"><div class="promo-copy"><span class="eyebrow">QAROQCHI PIZZA</span><h2>Har doim issiq va mazali!</h2><p>Har bir buyurtma siz uchun yangi va mehr bilan tayyorlanadi.</p>${btn("cat:0", "Menyuga o‘tish", "gold")}</div></div><div class="service-stack"><article><span class="service-icon">${icon("bike", 22)}</span><div><b>${r.delivery && !r.fee ? "Beruniy bo‘ylab bepul yetkazib berish" : "Tez tayyorlash"}</b><p>Har bir taomni buyurtmangizdan so‘ng tayyorlaymiz.</p></div></article><article><span class="service-icon">${icon("map-pin", 22)}</span><div><b>Bizning manzilimiz</b><p>${esc(r.address)}</p></div></article></div></section>`;
+function syncProduct(p) {
+  const root = $('[data-product="' + p.id + '"]');
+  if (root) {
+    for (const row of $$(".segments button", root)) {
+      const on = row.dataset.act === "size:" + p.id + ":" + size(p).id;
+      row.classList.toggle("active", on);
+      row.setAttribute("aria-pressed", on);
+    }
+    const buy = $(".buy", root);
+    const focused = buy.contains(document.activeElement),
+      action = document.activeElement?.dataset?.act;
+    if (Number($(".counter b", buy)?.textContent || 0) !== selectedQty(p))
+      buy.innerHTML = buyAction(p);
+    const label = $(".selected-price", root);
+    if (size(p) && label.textContent !== money(price(p)))
+      label.textContent = money(price(p));
+    if (focused)
+      ($('[data-act="' + action + '"]', buy) || $("button", buy)).focus({
+        preventScroll: true,
+      });
+  }
+  for (const label of $$('[data-act="product:' + p.id + '"] strong'))
+    if (p.is_available && size(p)) label.textContent = money(price(p));
 }
 function captainSection() {
   const picks = products.filter((p) => p.is_featured && p.is_available);
@@ -393,29 +399,55 @@ function captainSection() {
 }
 function footerMarkup() {
   const cats = menu?.categories || [];
-  const lat = Number(r.restaurantLat || 41.6900375),
-    lng = Number(r.restaurantLng || 60.739171875);
-  const yandex =
-    QaroqchiMaps?.navigation(lat, lng, "yandex") ||
-    `https://yandex.com/maps/?rtext=~${lat},${lng}&rtt=auto`;
+  const { restaurantLat: lat, restaurantLng: lng } = r;
+  const pinned = lat != null && lng != null;
+  const target = encodeURIComponent(pinned ? lat + "," + lng : r.address);
   const google =
-    QaroqchiMaps?.navigation(lat, lng, "google") ||
-    `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-  return `<div class="wrap footer-grid"><div class="footer-brand">${brand}<p>Sevimli taomlaringiz — har doim issiq va mazali!</p><div class="socials"><a href="${esc(r.instagram || "https://www.instagram.com/qaroqchi_pizza/")}" target="_blank" rel="noopener" aria-label="Instagram">${icon("camera", 19)}</a><a href="${esc(r.telegram || "https://t.me/qaroqchi_pizza")}" target="_blank" rel="noopener" aria-label="Telegram">${icon("send", 19)}</a></div></div><div><h3>Menyu</h3><div class="footer-links">${cats.map((c) => btn("cat:" + c.id, esc(c.name), "plain")).join("")}</div></div><div><h3>Aloqa</h3><div class="footer-links">${(r.phones || ["+998 91 261 30 00", "+998 91 260 30 00"]).map((n) => `<a href="tel:${esc(n.replace(/\s/g, ""))}">${icon("phone", 16)} ${esc(n)}</a>`).join("")}<span>${icon("clock-3", 16)} ${r.start === r.end ? "Kun-u tun" : esc(r.start + " — " + r.end)}</span><span class="availability-dot"><i></i>${r.reason ? "Hozir yopiq" : "Hozir ochiq"}</span></div></div><div class="location-card"><h3>Manzilimiz</h3><p>${icon("map-pin", 19)} ${esc(r.address)}</p><div class="footer-map" data-footer-map data-lat="${lat}" data-lng="${lng}"></div><div class="row map-actions"><a class="gold" href="${esc(yandex)}" target="_blank" rel="noopener">${icon("navigation", 17)} Yo‘nalish olish</a><a class="light" href="tel:${esc((r.phones?.[0] || "").replace(/\s/g, ""))}">${icon("phone", 17)} Qo‘ng‘iroq qilish</a></div><small>Yandex Maps · Google Maps navigatsiyasi</small></div></div><div class="wrap footer-bottom"><span>© ${new Date().getFullYear()} Qaroqchi Pizza. Barcha huquqlar himoyalangan.</span><a class="footer-google" href="${esc(google)}" target="_blank" rel="noopener">Google Maps</a><button type="button" class="scroll-top" data-act="top" aria-label="Yuqoriga qaytish">${icon("arrow-up", 17)}</button></div>`;
+    r.mapUrl ||
+    (target ? "https://www.google.com/maps/search/?api=1&query=" + target : "");
+  const directions = target
+    ? "https://www.google.com/maps/dir/?api=1&destination=" + target
+    : "";
+  return `<div class="wrap footer-grid"><div class="footer-brand" id="about">${wordmark}<p>Sevimli taomlaringiz — har doim issiq va mazali!</p><div class="socials"><a href="${esc(r.instagram || "https://www.instagram.com/qaroqchi_pizza/")}" target="_blank" rel="noopener" aria-label="Instagram">${icon("camera", 19)}</a><a href="${esc(r.telegram || "https://t.me/qaroqchi_pizza")}" target="_blank" rel="noopener" aria-label="Telegram">${icon("send", 19)}</a></div></div><div><h3>Menyu</h3><div class="footer-links">${cats.map((c) => btn("cat:" + c.id, esc(c.name), "plain")).join("")}</div></div><div><h3>Aloqa</h3><div class="footer-links">${(r.phones || ["+998 91 261 30 00", "+998 91 260 30 00"]).map((n) => `<a href="tel:${esc(n.replace(/\s/g, ""))}">${icon("phone", 16)} ${esc(n)}</a>`).join("")}<span>${icon("clock-3", 16)} ${esc(hoursText(r))}</span><span class="availability-dot ${r.reason ? "closed" : ""}"><i></i>${r.reason ? "Hozir yopiq" : "Hozir ochiq"}</span>${r.nextOpening ? `<small>Ochilish · ${dateTime(r.nextOpening)}</small>` : ""}</div></div><div class="location-card">${icon("map-pin", 26)}<h3>Manzilimiz</h3><p>${esc(r.address || "Manzilni telefon orqali aniqlang")}</p><div class="map-actions">${google ? `<a href="${esc(google)}" target="_blank" rel="noopener" title="Google Maps">Xaritada ko‘rish</a>` : ""}${directions ? `<a href="${esc(directions)}" target="_blank" rel="noopener">${icon("navigation", 16)} Yo‘nalish olish</a>` : ""}</div>${r.phones[0] ? `<a href="tel:${esc(r.phones[0].replace(/\s/g, ""))}">${icon("phone", 15)} Qo‘ng‘iroq qilish</a>` : ""}${pinned ? `<div class="footer-map" data-footer-map data-lat="${lat}" data-lng="${lng}"></div>` : ""}</div></div><div class="footer-bottom"><div class="wrap"><span>© ${localStamp(serverNow()).slice(0, 4)} ${esc(r.name)}</span><span class="clock">${icon("clock-3", 14)} Beruniy <time id="beruniy"></time></span><span>Sayt qulay buyurtma uchun yaratildi</span>${btn("top", icon("arrow-up", 16), "plain", "Yuqoriga qaytish")}</div></div>`;
+}
+function setNavigation() {
+  for (const b of $$("#mobile button")) {
+    const active = dialog.open
+      ? view === "auth"
+        ? "profile"
+        : view === "location" && locationReturnToCart
+          ? "cart"
+          : ["ticket", "review"].includes(view)
+            ? "orders"
+            : view
+      : "home";
+    if (b.dataset.act === active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+}
+function showCategories() {
+  const top = $("#showcase").getBoundingClientRect().bottom + scrollY;
+  const header = $("header");
+  window.scrollTo(
+    0,
+    Math.max(
+      0,
+      top -
+        (getComputedStyle(header).position === "sticky"
+          ? header.offsetHeight
+          : 0),
+    ),
+  );
 }
 function render() {
   updateBadge();
+  setNavigation();
   $(".hearts").classList.toggle("liked", onlyFav);
   $("#message").innerHTML = r.reason
-    ? `<div class="warn">${esc(r.reason)} · ${r.start} – ${r.end}</div>`
-    : r.delivery && !r.fee
-      ? `<div class="delivery-note">${icon("bike", 19)} Beruniy bo‘ylab bepul yetkazib berish</div>`
-      : "";
-  clearInterval(heroTimer);
-  clearInterval(promoCampaignTimer);
-  $("#showcase").innerHTML = query || onlyFav ? "" : hero() + campaignMarkup();
-  if (!query && !onlyFav) startCampaignTimers();
-  if (!query && !onlyFav) startHero();
+    ? `<div class="warn">${esc(reasonText(r))}</div>`
+    : "";
+  $("#showcase").hidden = !!(query || onlyFav);
+  $(".hero-cta").disabled = false;
   $("#cats").innerHTML =
     btn("cat:0", icon("layout-grid", 18) + "Barchasi", !cat ? "primary" : "") +
     menu.categories
@@ -443,12 +475,15 @@ function render() {
       ? "Qidiruv natijalari"
       : menu.categories.find((c) => c.id === cat)?.name || "Barcha taomlar";
   $("#results").innerHTML =
-    `${!cat && !query && !onlyFav ? captainSection() + promoSection() : ""}${!cat && !query && !onlyFav && popular.length ? '<h2 class="heading">' + icon("flame") + ' Ko‘p buyurtma qilingan</h2><div class="rail picks">' + popular.map(featured).join("") + "</div>" : ""}<h2 class="heading">${esc(title)} <small>${list.length} ta</small>${query || onlyFav ? btn("home", "Tozalash", "plain red") : ""}</h2><div class="grid">${list.map(card).join("")}</div>${!list.length ? empty("Taom topilmadi") : ""}`;
+    `<h2 class="heading">${esc(title)} <small>${list.length} ta</small>${query || onlyFav ? btn("home", "Tozalash", "plain red") : ""}</h2><div class="grid">${list.map(card).join("")}${!query && !onlyFav ? campaignMarkup() : ""}</div>${!list.length ? empty("Taom topilmadi") : ""}${!cat && !query && !onlyFav ? recommendationsBanner() + captainSection() + (popular.length ? `<h2 class="heading">${icon("flame")} Ko‘p buyurtma qilingan</h2><div class="rail picks">${popular.map(featured).join("")}</div>` : "") : ""}`;
+  startCampaignTimers();
   const nextFooter = footerMarkup();
   if (nextFooter !== footerContent) {
+    footerObserver?.disconnect();
     footerMap?.destroy();
     footerContent = nextFooter;
     $("footer").innerHTML = nextFooter;
+    tickClock();
     observeFooterMap();
   }
 }
@@ -472,9 +507,9 @@ function observeFooterMap() {
   footerObserver.observe(target);
 }
 const empty = (t) =>
-  `<div class="empty stack"><img src="/assets/logo.webp" alt=""><h3>${t}</h3>${btn("home", "Menyuga qaytish", "primary")}</div>`;
+  `<div class="empty stack"><img src="/assets/logo.webp" alt=""><h3>${t}</h3>${view === "orders" ? "<p>Sevimli taomingizni tanlang va birinchi buyurtmangizni bering.</p>" : ""}${btn("home", "Menyuga qaytish", "primary")}</div>`;
 const counter = (n, id) =>
-  `<div class="row counter">${btn("qty:" + id + ":-1", icon(n === 1 && id !== "d" ? "trash-2" : "minus", 17), "plain", "Kamaytirish")}<b>${n}</b>${btn("qty:" + id + ":1", icon("plus", 17), "plain", "Ko‘paytirish")}</div>`;
+  `<div class="row counter">${btn("qty:" + id + ":-1", icon(n === 1 && typeof id === "number" ? "trash-2" : "minus", 17), "plain", "Kamaytirish")}<b>${n}</b>${btn("qty:" + id + ":1", icon("plus", 17), "plain", "Ko‘paytirish")}</div>`;
 function openProduct(id) {
   const p = by(id);
   if (!p) return;
@@ -520,11 +555,14 @@ function drawProduct() {
   if (!p) return closeSheet();
   const extras = suggestions(p).slice(0, 4);
   const related = recommendations(p).slice(0, 4);
+  detail.extra = new Set(
+    extras.filter((x) => detail.extra.has(x.id)).map((x) => x.id),
+  );
   const amount =
     (size(p) ? price(p) * detail.qty : 0) +
     extras.reduce((n, x) => n + (detail.extra.has(x.id) ? price(x) : 0), 0);
   sheet(
-    `<div class="detail"><div class="visual">${photo(p)}${fav(p)}</div><div class="stack"><h2>${esc(p.name)}</h2><p>${esc(p.ingredients)}</p>${p.description ? "<p>" + esc(p.description) + "</p>" : ""}${sizes(p)}${size(p) && p.is_available ? `<div class="between">${counter(detail.qty, "d")}<h3>${money(price(p) * detail.qty)}</h3></div><b>Qo‘shimcha tanlang</b><div class="rail extras">${extras.map((x) => btn("extra:" + x.id, photo(x) + esc(x.name) + "<small>+" + money(price(x)) + "</small>", detail.extra.has(x.id) ? "picked" : "")).join("")}</div><b>Sizga ham yoqishi mumkin</b><div class="rail extras related">${related.map((x) => btn("product:" + x.id, photo(x) + esc(x.name) + "<small>" + money(price(x)) + "</small>")).join("")}</div>${btn("confirm", "Savatga · " + money(amount), "primary full confirm")}` : p.is_available && r.phones.length ? `<a class="btn primary" href="tel:${esc(r.phones[0])}">Narxni so‘rang</a>` : "Hozir mavjud emas"}</div></div>`,
+    `<div class="detail"><div class="visual">${photo(p)}${fav(p)}</div><div class="stack"><h2>${esc(p.name)}</h2>${p.ingredients ? "<p>" + esc(p.ingredients) + "</p>" : ""}${p.description && p.description !== p.ingredients ? "<p>" + esc(p.description) + "</p>" : ""}${sizes(p)}${size(p) && p.is_available ? `<div class="between">${counter(detail.qty, "d")}<small>Miqdor</small></div><b>Qo‘shimcha tanlang</b><div class="rail extras">${extras.map((x) => btn("extra:" + x.id, photo(x) + esc(x.name) + "<small>+" + money(price(x)) + "</small>", detail.extra.has(x.id) ? "picked" : "")).join("")}</div><b>Sizga ham yoqishi mumkin</b><div class="rail extras related">${related.map((x) => btn("product:" + x.id, photo(x) + esc(x.name) + "<small>" + money(price(x)) + "</small>")).join("")}</div>${btn("confirm", "Savatga qo‘shish · " + money(amount), "primary full confirm")}` : p.is_available && r.phones.length ? `<a class="btn primary" href="tel:${esc(r.phones[0])}">Narxni so‘rang</a>` : "Tugagan"}</div></div>`,
     "product",
   );
 }
@@ -534,7 +572,8 @@ function add(p, qty = 1) {
   if (x) x.qty = Math.min(50, x.qty + qty);
   else cart.push({ id: p.id, sizeId: size(p).id, qty });
 }
-function syncCart() {
+function syncCart(touched) {
+  for (const p of touched || products) if (p) syncProduct(p);
   save("cart", cart);
   updateBadge();
   if (dialog.open && view === "cart") drawCart();
@@ -569,7 +608,7 @@ function totals() {
     promo &&
     sub >= promo.min_subtotal &&
     eligible &&
-    !(Date.parse(promo.expires_at) <= Date.now())
+    !(Date.parse(promo.expires_at) <= serverNow())
       ? promo
       : null;
   const discount = Math.min(
@@ -592,10 +631,13 @@ function field(key, label, max, attrs = "") {
   return `<label>${label}<input name="${key}" value="${esc(draft[key])}" maxlength="${max}" ${attrs}></label>`;
 }
 function locationFields() {
-  return `<div class="sizes">${btn("mode:delivery", icon("bike", 18) + "Yetkazish", draft.mode === "delivery" ? "active" : "", "", r.delivery ? "" : "disabled")}${btn("mode:pickup", icon("store", 18) + "Olib ketish", draft.mode === "pickup" ? "active" : "", "", r.pickup ? "" : "disabled")}</div>${draft.mode === "delivery" ? `${savedAddresses()}<div class="location-summary">${icon("map-pin", 18)}<span><b>${esc(draft.address || "Manzil tanlanmagan")}</b><small>${draft.lat != null ? `Koordinata: ${Number(draft.lat).toFixed(5)}, ${Number(draft.lng).toFixed(5)}` : "Xaritadan nuqta tanlang yoki manzilni yozing"}</small></span></div>${btn("map-location", icon("map", 18) + (draft.address ? "Manzilni o‘zgartirish" : "Xaritada tanlash"), "light full")}${field("address", "Manzil", 250, 'required minlength="4" autocomplete="street-address"')}${field("apartment", "Uy yoki xonadon raqami", 40, 'autocomplete="address-line2"')}${field("landmark", "Mo‘ljal", 160, 'autocomplete="off"')}` : '<div class="location-summary">' + icon("store", 18) + "<span><b>Qaroqchi Pizza</b><small>" + esc(r.address) + "</small></span></div>"}`;
+  return `<div class="sizes">${btn("mode:delivery", icon("bike", 18) + "Yetkazish", draft.mode === "delivery" ? "active" : "", "", r.delivery ? "" : "disabled")}${btn("mode:pickup", icon("store", 18) + "Olib ketish", draft.mode === "pickup" ? "active" : "", "", r.pickup ? "" : "disabled")}</div>${draft.mode === "delivery" ? `${savedAddresses()}<div class="location-summary">${icon("map-pin", 18)}<span><b>${esc(draft.address || "Manzil tanlanmagan")}</b><small>${draft.lat != null ? `Koordinata: ${Number(draft.lat).toFixed(5)}, ${Number(draft.lng).toFixed(5)}` : "Xaritadan nuqta tanlang yoki manzilni yozing"}</small></span></div>${btn("map-location", icon("map", 18) + (draft.address ? "Manzilni o‘zgartirish" : "Xaritada tanlash"), "light full")}${field("address", "Manzil", 250, 'required minlength="4" autocomplete="street-address"')}${field("entrance", "Kirish yo‘lagi", 100)}${field("apartment", "Uy yoki xonadon raqami", 40, 'autocomplete="address-line2"')}${field("landmark", "Mo‘ljal", 160, 'autocomplete="off"')}` : '<div class="location-summary">' + icon("store", 18) + "<span><b>" + esc(r.name) + "</b><small>" + esc(r.address) + "</small></span></div>"}`;
 }
 let checkoutMap, checkoutRoot, editing, editorFrom;
+let disposeEditor;
 function clearMaps() {
+  disposeEditor?.();
+  disposeEditor = null;
   checkoutMap?.destroy();
   locationMap?.destroy();
   checkoutMap = locationMap = checkoutRoot = null;
@@ -608,39 +650,268 @@ function openLocationEditor() {
   clearMaps();
   editing = addressData();
   view = "location";
-  const lat = Number(draft.lat ?? r.restaurantLat ?? 41.6900375);
-  const lng = Number(draft.lng ?? r.restaurantLng ?? 60.739171875);
+  const lat = Number(draft.lat ?? QaroqchiMaps.center[1]);
+  const lng = Number(draft.lng ?? QaroqchiMaps.center[0]);
   sheet(
-    `<div class="stack location-editor"><h2>Yetkazish manzili</h2><p class="muted">Pinni ko‘chiring yoki manzilni matn orqali kiriting. GPS faqat tugmani bosganingizda so‘raladi.</p>${savedAddresses()}<div id="location-map" class="map-editor"><div class="map-loading">Xarita tayyorlanmoqda…</div></div><small id="pin-readout"></small><button type="button" class="plain red" id="alternate-map" hidden>OpenFreeMap orqali tanlash</button>${field("address", "Manzil", 250, 'required minlength="4" autocomplete="street-address"')}${field("apartment", "Uy yoki xonadon raqami", 40, 'autocomplete="address-line2"')}${field("landmark", "Mo‘ljal", 160, 'autocomplete="off"')}<label class="row"><input type="checkbox" name="save_address"> Manzilni ${customerSession ? "profilimda" : "shu qurilmada"} saqlash</label>${btn("gps-location", icon("navigation", 18) + "Mening joylashuvim", "light full")}${btn("confirm-location", icon("check", 18) + "Joylashuvni tasdiqlash", "primary full")}</div>`,
+    `<div class="stack location-editor">
+      <div class="row">${btn("location-back", icon("chevron-left"), "round", "Orqaga")}<h2>Manzil qidirish</h2></div>
+      <form id="place-form" class="place-form">${icon("search", 18)}<input id="place-search" maxlength="160" autocomplete="off" aria-label="Ko‘cha yoki uy raqamini kiriting" placeholder="Ko‘cha yoki uy raqamini kiriting" enterkeyhint="search">${btn("clear-place", icon("x", 16), "plain", "Qidiruvni tozalash")}</form>
+      ${btn("gps-location", icon("navigation", 18) + "Mening joylashuvim", "light full")}
+      <small id="place-info" role="status"></small><div id="place-list"></div>${savedAddresses()}
+      <div class="map-frame"><div id="location-map" class="map-editor"></div><div class="map-tools">
+      ${btn("expand-map", icon("maximize", 18), "round", "Xaritani kengaytirish")}${btn("recenter", icon("locate-fixed", 18), "round", "Nuqtaga qaytish")}${btn("zoom-in", icon("plus", 18), "round", "Yaqinlashtirish")}${btn("zoom-out", icon("minus", 18), "round", "Uzoqlashtirish")}</div><small id="pin-readout"></small></div>
+      <button type="button" class="plain red" id="alternate-map" hidden>OpenFreeMap orqali tanlash</button>
+      ${field("address", "Tanlangan manzil", 250, 'required minlength="4" autocomplete="street-address" placeholder="Manzilni qo‘lda kiriting"')}
+      <div class="address-extra">${field("apartment", "Uy yoki xonadon", 40, 'autocomplete="address-line2"')}${field("landmark", "Mo‘ljal", 160, 'autocomplete="off"')}</div>
+      <label class="row"><input type="checkbox" name="save_address"> Manzilni ${customerSession ? "profilimda" : "shu qurilmada"} saqlash</label>
+      <div class="sticky">${btn("confirm-location", "Manzilni tasdiqlash", "primary full")}</div></div>`,
     "map-dialog",
   );
-  const mapRoot = $("#location-map");
-  function pin([nextLng, nextLat]) {
-    editing.lat = nextLat;
-    editing.lng = nextLng;
-    $("#pin-readout", dialog).textContent =
-      `Nuqta: ${nextLat.toFixed(6)}, ${nextLng.toFixed(6)}`;
-  }
-  if (editing.lat != null) pin([lng, lat]);
-  const alternate = $("#alternate-map", dialog);
-  alternate.onclick = () => {
-    locationMap.destroy();
-    alternate.hidden = true;
-    locationMap = QaroqchiMaps.mount(mapRoot, {
-      coords: [editing.lng ?? lng, editing.lat ?? lat],
-      editable: true,
-      openFreeMap: true,
-      onChange: pin,
-    });
+  const root = $("#location-map"),
+    alternate = $("#alternate-map"),
+    input = $("#place-search"),
+    info = $("#place-info"),
+    list = $("#place-list"),
+    address = $("[name=address]", dialog);
+  let manual = !!address.value,
+    request,
+    timer,
+    version = 0,
+    position,
+    config,
+    googleSearch = QaroqchiMaps.googleSearch();
+  const coords = () => [editing.lng ?? lng, editing.lat ?? lat];
+  const message = (t) =>
+    (info.textContent =
+      (config?.simulation && config.search ? "Sinov ma’lumotlari · " : "") + t);
+  const cancel = () => {
+    version++;
+    clearTimeout(timer);
+    request?.abort();
   };
-  locationMap = QaroqchiMaps.mount(mapRoot, {
-    coords: [lng, lat],
-    editable: true,
-    onChange: pin,
-    onYandex: () => {
-      alternate.hidden = false;
-    },
+  disposeEditor = () => {
+    cancel();
+    dialog.removeEventListener("cancel", escapeMap);
+  };
+  QaroqchiMaps.config().then((c) => {
+    if (!root.isConnected) return;
+    config = c;
+    message(
+      !c.search
+        ? "Qidiruv mavjud emas. Manzilni qo‘lda kiriting."
+        : c.simulation
+          ? "«Sinov» yoki «Namuna» deb yozing."
+          : "Beruniy va yaqin hududlar",
+    );
   });
+  function readout() {
+    $("#pin-readout").textContent =
+      editing.lat == null
+        ? ""
+        : `Nuqta: ${editing.lat.toFixed(6)}, ${editing.lng.toFixed(6)}`;
+  }
+  async function choose(result, button) {
+    cancel();
+    const current = version;
+    if (result.resolve) {
+      message("Manzil aniqlanmoqda…");
+      try {
+        result = await result.resolve();
+      } catch {
+        if (current === version) message("Manzil topilmadi. Qo‘lda kiriting.");
+        return;
+      }
+      if (!root.isConnected || current !== version) return;
+    }
+    manual = false;
+    editing.lng = result.coords[0];
+    editing.lat = result.coords[1];
+    address.value = [result.street, result.city].filter(Boolean).join(", ");
+    input.value = result.street;
+    if (config.googleKey) list.replaceChildren();
+    else
+      for (const item of list.children)
+        item.setAttribute("aria-pressed", item === button);
+    readout();
+    locationMap.setCoordinates(coords());
+    message("Manzil tanlandi · " + address.value);
+  }
+  async function lookup(op) {
+    cancel();
+    const current = version;
+    const cfg = await QaroqchiMaps.config();
+    if (!root.isConnected || current !== version || !cfg.search) return;
+    request = new AbortController();
+    try {
+      const query =
+        op === "reverse"
+          ? { op, coords: coords() }
+          : { op, q: input.value.trim() };
+      const results = cfg.googleKey
+        ? await googleSearch(query)
+        : await QaroqchiMaps.lookup(query, request.signal);
+      if (!root.isConnected || current !== version) return;
+      if (op === "reverse") {
+        if (!manual)
+          address.value = results.length
+            ? [results[0].street, results[0].city].filter(Boolean).join(", ")
+            : "";
+        message(
+          results.length
+            ? "Nuqta yangilandi · " + address.value
+            : "Nuqta tanlandi. Manzilni qo‘lda yozing.",
+        );
+        return;
+      }
+      list.replaceChildren();
+      message(
+        results.length
+          ? "Manzilni tanlang"
+          : "Topilmadi. Manzilni qo‘lda yozing.",
+      );
+      for (const result of results) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "place-option";
+        item.setAttribute("aria-pressed", "false");
+        item.innerHTML =
+          icon("map-pin", 17) +
+          "<span>" +
+          esc(result.street) +
+          "<small>" +
+          esc(result.city) +
+          "</small></span>";
+        item.onclick = () => choose(result, item);
+        list.append(item);
+      }
+      if (cfg.googleKey && results.length) {
+        const attribution = document.createElement("small");
+        attribution.textContent = "Google Maps";
+        list.append(attribution);
+      }
+      if (op === "forward" && results.length)
+        choose(results[0], list.firstChild);
+    } catch {
+      if (root.isConnected && version === current)
+        message("Qidiruv ishlamadi. Manzilni qo‘lda kiriting.");
+    }
+  }
+  function pin([x, y]) {
+    cancel();
+    editing.lat = y;
+    editing.lng = x;
+    readout();
+    list.replaceChildren();
+    input.value = "";
+    if (!manual) {
+      address.value = "";
+      timer = setTimeout(() => lookup("reverse"), 340);
+    } else message("Nuqta yangilandi. Yozilgan manzilni tekshiring.");
+  }
+  address.oninput = () => {
+    cancel();
+    manual = !!address.value.trim();
+    list.replaceChildren();
+    input.value = "";
+  };
+  input.oninput = () => {
+    cancel();
+    list.replaceChildren();
+    if (input.value.trim().length >= 2)
+      timer = setTimeout(() => lookup("suggest"), 300);
+  };
+  $("#place-form").onsubmit = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (input.value.trim().length >= 2) lookup("forward");
+  };
+  $('[data-act="clear-place"]').onclick = () => {
+    input.value = "";
+    input.oninput();
+    message("Ko‘cha yoki uy raqamini kiriting");
+    input.focus();
+  };
+  function mount(openFreeMap = false) {
+    locationMap?.destroy();
+    alternate.hidden = true;
+    locationMap = QaroqchiMaps.mount(root, {
+      coords: coords(),
+      editable: true,
+      openFreeMap,
+      onChange: pin,
+      onYandex: () => {
+        alternate.hidden = false;
+      },
+    });
+    if (position) locationMap.locate(position);
+  }
+  alternate.onclick = () => mount(true);
+  mount();
+  readout();
+  const expand = $('[data-act="expand-map"]');
+  function expandMap() {
+    const on = dialog.classList.toggle("expanded");
+    expand.innerHTML = icon(on ? "minimize" : "maximize", 18);
+    expand.setAttribute(
+      "aria-label",
+      on ? "Xaritani kichraytirish" : "Xaritani kengaytirish",
+    );
+    requestAnimationFrame(() => {
+      locationMap?.resize();
+      expand.focus({ preventScroll: true });
+    });
+  }
+  function escapeMap(e) {
+    if (dialog.classList.contains("expanded")) {
+      e.preventDefault();
+      expandMap();
+    }
+  }
+  dialog.addEventListener("cancel", escapeMap);
+  expand.onclick = expandMap;
+  $('[data-act="recenter"]').onclick = () =>
+    locationMap.setCoordinates(coords());
+  $('[data-act="zoom-in"]').onclick = () => locationMap.zoom(1);
+  $('[data-act="zoom-out"]').onclick = () => locationMap.zoom(-1);
+  $('[data-act="gps-location"]').onclick = ({ currentTarget: b }) => {
+    if (!navigator.geolocation)
+      return toast("GPS mavjud emas. Manzilni yozing.");
+    cancel();
+    const id = version;
+    const label = b.innerHTML;
+    b.disabled = true;
+    b.textContent = "Aniqlanmoqda…";
+    const finish = () => {
+      b.disabled = false;
+      b.innerHTML = label;
+      return b.isConnected && id === version;
+    };
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: c }) => {
+        if (!finish()) return;
+        position = [c.longitude, c.latitude];
+        locationMap.locate(position);
+        locationMap.setCoordinates(position);
+        pin(position);
+        toast(
+          c.accuracy > 100
+            ? "GPS aniqligi past. Nuqtani xaritada tekshiring."
+            : "Joylashuv aniqlandi",
+        );
+      },
+      (err) => {
+        if (finish())
+          toast(
+            (err.code === 1
+              ? "Joylashuvga ruxsat berilmadi."
+              : err.code === 3
+                ? "GPS kutish vaqti tugadi."
+                : "Joylashuv aniqlanmadi.") + " Manzilni yozing.",
+          );
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+    );
+  };
 }
 function mountCheckoutMap() {
   const root = $("#checkout-map", dialog);
@@ -654,56 +925,140 @@ function mountCheckoutMap() {
   }
   checkoutRoot = root;
   checkoutMap = QaroqchiMaps.mount(root, {
-    coords: [draft.lng ?? r.restaurantLng, draft.lat ?? r.restaurantLat],
-    restaurant: draft.lat == null,
+    coords: [draft.lng, draft.lat],
     editable: false,
   });
 }
 function drawCart() {
   view = "cart";
   const { items, sub, discount, fee, total, active } = totals();
-  const blocked = r.reason || !r[draft.mode] || items.some((x) => x.invalid);
+  const minimum = sub < r.minimum ? "Minimal buyurtma " + money(r.minimum) : "";
+  const blocked =
+    r.reason || minimum || !r[draft.mode] || items.some((x) => x.invalid);
   sheet(
-    `<h2>Savat</h2>${!items.length ? empty("Savat bo‘sh") : `<form id="checkout" class="stack">${btn("clear", "Savatni bo‘shatish", "plain red clear")}${items.map(({ p, s, qty, price, invalid }, i) => `<div class="line row">${p ? photo(p) : ""}<div class="grow stack"><div class="between"><b>${esc(p?.name || "Mavjud emas")}</b>${btn("remove:" + i, icon("trash-2", 18), "plain red", "Olib tashlash")}</div>${invalid ? '<span class="red">Mavjud emas</span>' : ""}${p && p.sizes.length > 1 ? `<select aria-label="O‘lcham" data-item="${i}">${p.sizes.map((z) => `<option value="${z.id}" ${z === s ? "selected" : ""}>${esc(z.label)}</option>`).join("")}</select>` : esc(s?.label)}<div class="between">${counter(qty, i)}<b>${money(price * qty)}</b></div></div></div>`).join("")}<h3>Buyurtma ma’lumotlari</h3>${r.minutes ? "<small>Tayyorlash vaqti · " + r.minutes + " daqiqa</small>" : ""}${draft.mode === "delivery" ? '<div id="checkout-map" class="map-preview"><div class="map-loading">Xarita tayyorlanmoqda…</div></div>' : ""}${locationFields()}${field("name", "Ismingiz", 70, 'required minlength="2" autocomplete="name"')}${field("phone", "Telefon raqami", 24, 'required type="tel" autocomplete="tel"')}${field("comment", "Izoh", 500)}<label>To‘lov usuli<select name="payment"><option value="naqd">Naqd pul</option></select></label><div class="row"><input name="code" maxlength="24" aria-label="Promokod" placeholder="Promokod" value="${esc(promo?.code || draft.code)}">${btn("promo", promo ? "Bekor qilish" : "Qo‘llash")}</div>${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div>${blocked ? '<div class="warn">' + esc(r.reason || "Tanlovni tekshiring") + "</div>" : ""}<div class="sticky"><button class="primary full" ${blocked || busy ? "disabled" : ""}>Buyurtma berish · ${money(total)}</button></div></form>`}`,
-    "drawer",
+    `<h2>Savat</h2>${!items.length ? empty("Savat bo‘sh") : `<form id="checkout" class="stack">${btn("clear", "Savatni bo‘shatish", "plain red clear")}${items.map(({ p, s, qty, price, invalid }, i) => `<div class="line row">${p ? photo(p) : ""}<div class="grow stack"><div class="between"><b>${esc(p?.name || "Mavjud emas")}</b>${btn("remove:" + i, icon("trash-2", 18), "plain red", "Olib tashlash")}</div>${invalid ? '<span class="red">Mavjud emas</span>' : `<small>1 dona · ${money(price)}</small>`}${p && (p.sizes.length > 1 || (!s && p.sizes.length)) ? `<select aria-label="O‘lcham" data-item="${i}">${!s ? "<option disabled selected>O‘lchamni tanlang</option>" : ""}${p.sizes.map((z) => `<option value="${z.id}" ${z === s ? "selected" : ""}>${esc(z.label)}</option>`).join("")}</select>` : esc(s?.label)}<div class="between">${counter(qty, i)}<b>${s ? money(price * qty) : "—"}</b></div></div></div>`).join("")}<h3>Buyurtma ma’lumotlari</h3>${draft.mode === "delivery" && r.deliveryMinutes ? `<small>Yetkazish vaqti · ${r.deliveryMinutes} daqiqa</small>` : ""}${r.minutes ? "<small>Tayyorlash vaqti · " + r.minutes + " daqiqa</small>" : ""}${draft.mode === "delivery" && draft.lat != null ? '<div id="checkout-map" class="map-preview"><div class="map-loading">Xarita tayyorlanmoqda…</div></div>' : ""}${locationFields()}${field("name", "Ismingiz", 70, 'required minlength="2" autocomplete="name"')}${field("phone", "Telefon raqami", 24, 'required type="tel" autocomplete="tel"')}${field("comment", "Izoh", 500)}<label>To‘lov usuli<select name="payment"><option value="naqd">Naqd pul</option></select></label><div class="row"><input name="code" maxlength="24" aria-label="Promokod" placeholder="Promokod" value="${esc(promo?.code || draft.code)}">${btn("promo", promo ? "Bekor qilish" : "Qo‘llash")}</div>${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full" ${blocked || busy ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : "Buyurtma berish"} · ${money(total)}</button></div></form>`}`,
+    "bottom-sheet drawer cart-sheet",
   );
   mountCheckoutMap();
 }
-function track() {
+const finished = (o) => ["done", "cancelled", "rejected"].includes(o.status);
+function progress(o) {
+  const pickup = o.mode === "pickup";
+  const stages = [
+    "Buyurtma qabul qilindi",
+    "Tayyorlanmoqda",
+    pickup ? "Olib ketishga tayyor" : "Yetkazib berilmoqda",
+    pickup ? "Olib ketildi" : "Yetkazib berildi",
+  ];
+  const index = {
+    new: 0,
+    accepted: 0,
+    preparing: 1,
+    ready: pickup ? 2 : 1,
+    delivering: 2,
+    done: 3,
+  }[o.status];
+  if (index == null)
+    return `<p class="red">${esc(o.cancel_reason || statusText(o))}</p>`;
+  return `<ol class="journey" aria-label="Buyurtma holati">${stages
+    .map((label, i) => {
+      const complete = i < index || o.status === "done",
+        current = i === index && !complete;
+      return `<li class="${complete ? "complete" : current ? "current" : ""}" ${current ? 'aria-current="step"' : ""}><i>${complete ? icon("check", 13) : i + 1}</i>${label}</li>`;
+    })
+    .join("")}</ol>`;
+}
+function ticket(o, details = false) {
+  const address = [o.address, o.entrance, o.apartment, o.landmark]
+    .filter(Boolean)
+    .join(" · ");
+  return `<section class="ticket stack"><div class="between"><b>#${esc(o.order_number)}</b>${statusTag(o)}</div><small>${dateTime(o.created_at)} · ${o.mode === "delivery" ? "Yetkazish" : "Olib ketish"}</small>
+ ${details ? "" : `<div class="between"><span>${esc(o.items.map((item) => item.qty + " × " + item.product_name).join(", "))}</span><strong>${money(o.total)}</strong></div>`}
+ ${!finished(o) || details || o.status !== "done" ? progress(o) : ""}
+ ${details ? `<p>${esc(o.customer_name)} · ${esc(o.phone)}</p>${address ? `<p>${esc(address)}</p>` : ""}${o.lat != null ? `<small>${o.lat}, ${o.lng}</small>` : ""}${o.comment ? `<p>${esc(o.comment)}</p>` : ""}${summary(o)}` : btn("ticket:" + o.id, "Buyurtma tafsilotlari " + icon("chevron-right", 16), "plain red")}
+ ${o.status === "done" ? (o.review ? `<p>Bahoyingiz: ${o.review.rating}/5 · ${esc(o.review.comment)}</p>` : btn("review:" + o.id, icon("star", 18) + "Baholash", "light")) : ""}
+ ${o.status === "new" ? btn("cancel:" + o.id, "Bekor qilish", "light") : ""}</section>`;
+}
+let ticketId;
+function track(id) {
+  const order = orders.find((o) => o.id === id);
+  if (order) {
+    view = "ticket";
+    ticketId = id;
+    sheet(
+      `<h2>Buyurtma tafsilotlari</h2>${ticket(order, true)}<div class="sticky">${btn("history", "Buyurtmalarim", "light full")}</div>`,
+      "bottom-sheet drawer details-sheet",
+    );
+    return;
+  }
   view = "orders";
+  const group = (title, items) =>
+    items.length
+      ? `<h3>${title}</h3>${items.map((o) => ticket(o)).join("")}`
+      : "";
   sheet(
     `<h2>Buyurtmalarim</h2>${
       orders.length
-        ? orders
-            .map(
-              (o) =>
-                `<section class="ticket stack"><div class="between"><b>#${o.order_number}</b>${statusTag(o)}</div><small>${dateTime(o.created_at)} · ${o.mode === "delivery" ? "Yetkazish" : "Olib ketish"}</small>${
-                  o.status === "cancelled"
-                    ? "<p>" + esc(o.cancel_reason) + "</p>"
-                    : `<ol>${steps(o)
-                        .map(
-                          (s, i) =>
-                            `<li class="${i <= steps(o).indexOf(o.status) ? "reached" : ""}">${statusText(o, s)}</li>`,
-                        )
-                        .join("")}</ol>`
-                }${summary(o)}${o.status === "done" ? (o.review ? `<p>Bahoyingiz: ${o.review.rating}/5 · ${esc(o.review.comment)}</p>` : btn("review:" + o.id, icon("star", 18) + "Baholash", "light")) : ""}${o.status === "new" ? btn("cancel:" + o.id, "Bekor qilish", "light") : ""}</section>`,
-            )
-            .join("")
+        ? group(
+            "Faol buyurtmalar",
+            orders.filter((o) => !finished(o)),
+          ) + group("Buyurtmalar tarixi", orders.filter(finished))
         : empty("Hozircha buyurtma yo‘q")
     }`,
-    "drawer",
+    "bottom-sheet " + (orders.length ? "drawer history-sheet" : "empty-orders"),
+  );
+}
+const ratings = [
+  "Bahoni tanlang",
+  "Juda yomon",
+  "Qoniqarsiz",
+  "Qoniqarli",
+  "Yaxshi",
+  "A’lo",
+];
+function rateOrder(id) {
+  view = "review";
+  sheet(
+    `<form id="review" class="stack" data-id="${id}"><h2>Buyurtmani baholang</h2><fieldset class="stars"><legend class="sr-only">Baho</legend>${ratings
+      .slice(1)
+      .map(
+        (name, i) =>
+          `<label><input type="radio" class="sr-only" name="rating" value="${i + 1}" required aria-label="${i + 1}/5 · ${name}">${icon("star", 34)}</label>`,
+      )
+      .join(
+        "",
+      )}</fieldset><output aria-live="polite">${ratings[0]}</output><label>Fikringiz<textarea name="comment" maxlength="500" rows="3"></textarea></label><div class="sticky"><button class="primary full">Yuborish</button></div></form>`,
+    "bottom-sheet review-sheet",
+  );
+}
+function formatPhone(value) {
+  const digits = value.replace(/\D/g, "").replace(/^998/, "").slice(0, 9);
+  return (
+    "+998 " +
+    [
+      digits.slice(0, 2),
+      digits.slice(2, 5),
+      digits.slice(5, 7),
+      digits.slice(7),
+    ]
+      .filter(Boolean)
+      .join(" ")
   );
 }
 dialog.addEventListener("input", (e) => {
   if (e.target.name === "customer_phone") {
-    const digits = e.target.value
-      .replace(/\D/g, "")
-      .replace(/^998/, "")
-      .slice(0, 9);
-    e.target.value = digits
-      ? "+998 " +
-        digits.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, "$1 $2 $3 $4").trim()
-      : "+998 ";
+    const input = e.target,
+      pos = input.selectionStart,
+      rest = input.value.slice(pos).replace(/\D/g, "").length;
+    input.value = formatPhone(input.value);
+    if (rest) {
+      let i = input.value.length,
+        n = rest;
+      while (n && i > 5) if (/\d/.test(input.value[--i])) n--;
+      input.setSelectionRange(i, i);
+    }
+    input.removeAttribute("aria-invalid");
+    $("#phone-error").textContent = "";
   }
   const name = e.target.name;
   if (name && e.target.form?.id === "checkout") {
@@ -716,7 +1071,7 @@ dialog.addEventListener("input", (e) => {
         $(".location-summary small", dialog).textContent =
           "Yangi manzil uchun xaritadan nuqta tanlang";
         clearMaps();
-        mountCheckoutMap();
+        $("#checkout-map")?.remove();
       }
     }
     updateBadge();
@@ -727,21 +1082,33 @@ dialog.addEventListener("close", () => {
   clearMaps();
   clearInterval(resendTimer);
   view = "";
+  setNavigation();
 });
 dialog.addEventListener("change", (e) => {
+  if (e.target.name === "rating") {
+    const score = +e.target.value;
+    $$(".stars label").forEach((el, i) =>
+      el.classList.toggle("lit", i < score),
+    );
+    $("#review output").textContent = score + "/5 · " + ratings[score];
+    return;
+  }
   const i = e.target.dataset.item;
   if (i == null) return;
   const x = cart[i],
     sid = +e.target.value,
     match = cart.find((y) => y !== x && y.sizeId === sid);
+  if (match && x.qty + match.qty > 50) {
+    e.target.value = x.sizeId;
+    return toast("Bir o‘lchamdan 50 tagacha qo‘shish mumkin.");
+  }
   selected[x.id] = sid;
   save("sizes", selected);
   if (match) {
-    match.qty = Math.min(50, x.qty + match.qty);
+    match.qty += x.qty;
     cart.splice(i, 1);
   } else x.sizeId = sid;
-  syncCart();
-  render();
+  syncCart([by(x.id)]);
 });
 dialog.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -752,6 +1119,12 @@ dialog.addEventListener("submit", async (e) => {
     try {
       if (f.id === "customer-phone") {
         loginPhone = f.customer_phone.value.replace(/\s/g, "");
+        if (!/^\+998[1-9]\d{8}$/.test(loginPhone)) {
+          $("#phone-error").textContent = "Masalan, +998 90 123 45 67";
+          f.customer_phone.setAttribute("aria-invalid", "true");
+          f.customer_phone.focus();
+          return;
+        }
         loginName = f.customer_name.value;
         return await requestOtp(button);
       }
@@ -774,11 +1147,13 @@ dialog.addEventListener("submit", async (e) => {
         toast("Profil yangilandi");
       }
       if (f.id === "review") {
+        button.textContent = "Yuborilmoqda…";
         await api("orders/" + f.dataset.id + "/review", {
           rating: +f.rating.value,
           comment: f.comment.value,
         });
         await refresh("orders");
+        if (!f.isConnected) return;
         track();
         toast("Fikringiz uchun rahmat!");
       }
@@ -786,13 +1161,30 @@ dialog.addEventListener("submit", async (e) => {
       failure(err);
     } finally {
       if (button) button.disabled = false;
+      if (f.id === "review") button.textContent = "Yuborish";
     }
     return;
   }
   if (busy) return;
+  if (!navigator.onLine)
+    return toast("Internet aloqasini tekshiring. Savat saqlandi.");
+  if (promo && Date.parse(promo.expires_at) <= serverNow()) {
+    promo = null;
+    draft.code = "";
+    drawCart();
+    return toast("Promokod muddati tugadi. Summani qayta tekshiring.");
+  }
   if (!/^\+998[1-9]\d{8}$/.test(draft.phone.replace(/[\s()-]/g, "")))
     return toast("Telefonni +998 XX XXX XX XX shaklida kiriting");
   const { items, active, total } = totals();
+  if (
+    !items.length ||
+    items.some((x) => x.invalid) ||
+    r.reason ||
+    totals().sub < r.minimum ||
+    !r[draft.mode]
+  )
+    return toast("Savatdagi tanlovni tekshiring.");
   const payload = {
     ...draft,
     items: items.map(({ id, sizeId, qty, price }) => ({
@@ -810,6 +1202,9 @@ dialog.addEventListener("submit", async (e) => {
   busy = true;
   const submit = $("#checkout button:not([type])");
   submit.disabled = true;
+  const label = submit.textContent;
+  submit.textContent = "Yuborilmoqda…";
+  f.inert = true;
   try {
     const digest = Array.from(
       new Uint8Array(
@@ -827,6 +1222,7 @@ dialog.addEventListener("submit", async (e) => {
     promo = null;
     draft.code = "";
     save("cart", []);
+    for (const { p } of items) syncProduct(p);
     save("attempt", null);
     updateBadge();
     closeSheet();
@@ -835,14 +1231,25 @@ dialog.addEventListener("submit", async (e) => {
     track();
   } catch (err) {
     failure(err);
+    f.inert = false;
+    submit.textContent = label;
     submit.disabled = false;
-    if (err.status === 409) refresh("menu");
+    if (err.status === 409) await refresh("menu");
+    if (promo && err.status === 400 && /promokod/i.test(err.message)) {
+      promo = null;
+      draft.code = "";
+      drawCart();
+      failure(err);
+    }
   } finally {
     busy = false;
+    if (view === "cart" && dialog.open) drawCart();
   }
 });
 actions(async (a, x, y, b) => {
   const p = by(x);
+  if (busy && ["add", "confirm", "qty", "remove", "clear", "size"].includes(a))
+    return;
   if (a === "cart") {
     drawCart();
     dialog.scrollTop = 0;
@@ -854,30 +1261,20 @@ actions(async (a, x, y, b) => {
     query = "";
     $("#search").value = "";
     render();
-    if (a === "cat") {
-      $("#cats").scrollIntoView();
+    if (a === "cat" || b.closest(".empty")) {
+      showCategories();
+      $("#cats .primary").focus({ preventScroll: true });
       $("#cats .primary").scrollIntoView({
         block: "nearest",
         inline: "center",
       });
     } else window.scrollTo(0, 0);
   }
-  if (["slide", "prev-slide", "next-slide"].includes(a)) {
-    const next = a === "slide" ? +x : slide + (a === "prev-slide" ? -1 : 1);
-    slide = (next + heroSlides.length) % heroSlides.length;
-    $("#showcase").innerHTML = hero() + campaignMarkup();
-    startHero();
-    startCampaignTimers();
-  }
-  if (a === "hero-pause") {
-    heroPaused = !heroPaused;
-    b.textContent = heroPaused
-      ? "Avto aylanishni davom ettirish"
-      : "Avto aylanishni to‘xtatish";
-    b.setAttribute("aria-label", b.textContent);
-  }
   if (a === "top") {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: motion.matches ? "instant" : "smooth",
+    });
   }
   if (a === "copy-promo") {
     try {
@@ -893,14 +1290,15 @@ actions(async (a, x, y, b) => {
     if (cart.length) drawCart();
     else {
       toast("Promokod tanlandi. Savatga taom qo‘shing");
-      $("#cats").scrollIntoView();
+      showCategories();
     }
   }
   if (a === "product") openProduct(x);
   if (a === "size") {
+    if (!p) return;
     selected[p.id] = +y;
     save("sizes", selected);
-    render();
+    syncProduct(p);
     if (dialog.open) drawProduct();
   }
   if (a === "fav") {
@@ -920,26 +1318,48 @@ actions(async (a, x, y, b) => {
         b.disabled = false;
       }
     } else save("fav", [...favorites]);
-    render();
-    if (dialog.open) drawProduct();
+    if (onlyFav) render();
+    for (const heart of $$('[data-act="fav:' + p.id + '"]')) {
+      heart.classList.toggle("liked", favorites.has(p.id));
+      heart.setAttribute("aria-pressed", favorites.has(p.id));
+    }
   }
   if (a === "extra") {
     detail.extra.has(p.id) ? detail.extra.delete(p.id) : detail.extra.add(p.id);
     drawProduct();
   }
   if (a === "add" || a === "confirm") {
+    const target = a === "confirm" ? by(detail.id) : p;
+    if (
+      selectedQty(target) + (a === "confirm" ? detail.qty : 1) > 50 ||
+      (a === "confirm" &&
+        [...detail.extra].some((id) => selectedQty(by(id)) >= 50))
+    )
+      return toast("Bir o‘lchamdan 50 tagacha qo‘shish mumkin.");
     if (a === "confirm") {
       add(by(detail.id), detail.qty);
       detail.extra.forEach((id) => add(by(id)));
       closeSheet();
-    } else add(p);
-    syncCart();
+    } else add(target);
+    syncCart(
+      a === "confirm" ? [target, ...[...detail.extra].map(by)] : [target],
+    );
     toast("Savatga qo‘shildi");
+  }
+  if (a === "qty" && x.startsWith("p")) {
+    const product = by(x.slice(1));
+    const i = cart.findIndex(
+      (line) => line.id === product.id && line.sizeId === size(product).id,
+    );
+    if (i < 0) return;
+    x = i;
   }
   if (a === "qty" && x === "d") {
     detail.qty = Math.max(1, Math.min(50, detail.qty + Number(y)));
     drawProduct();
   } else if (["qty", "remove", "clear"].includes(a)) {
+    const touched =
+      a === "clear" ? cart.map((item) => by(item.id)) : [by(cart[x].id)];
     if (a === "clear") {
       if (!confirm("Savat bo‘shatilsinmi?")) return;
       cart = [];
@@ -949,23 +1369,20 @@ actions(async (a, x, y, b) => {
       (cart[x].qty = Math.min(50, cart[x].qty + Number(y))) === 0
     )
       cart.splice(+x, 1);
-    syncCart();
+    syncCart(touched);
   }
   if (a === "orders") {
-    await refresh("orders");
     track();
     dialog.scrollTop = 0;
+    await refresh("orders");
   }
   if (a === "cancel" && confirm("Buyurtma bekor qilinsinmi?")) {
     await api("orders/" + x + "/cancel", {});
     await refresh("orders");
   }
-  if (a === "review") {
-    view = "review";
-    sheet(
-      `<form id="review" class="stack" data-id="${+x}"><h2>Buyurtmani baholang</h2><label>Baho<select name="rating" required><option value="">Tanlang</option>${[5, 4, 3, 2, 1].map((n) => `<option value="${n}">${"★".repeat(n)} · ${n}/5</option>`).join("")}</select></label><label>Fikringiz<textarea name="comment" maxlength="500" rows="4"></textarea></label><button class="primary">Yuborish</button></form>`,
-    );
-  }
+  if (a === "ticket") track(+x);
+  if (a === "history") track();
+  if (a === "review") rateOrder(+x);
   if (a === "profile") customerSession ? profile() : openCustomerAuth();
   if (a === "change-phone") openCustomerAuth(true);
   if (a === "customer-resend") {
@@ -999,7 +1416,10 @@ actions(async (a, x, y, b) => {
   if (a === "confirm-location") {
     for (const key of ["address", "apartment", "landmark"])
       editing[key] = $("[name=" + key + "]", dialog).value.trim();
-    if (editing.address.length < 4) return toast("To‘liq manzilni kiriting");
+    if (editing.address.length < 4) {
+      $("[name=address]", dialog).focus();
+      return toast("To‘liq manzilni kiriting");
+    }
     if ($("[name=save_address]", dialog).checked) {
       b.disabled = true;
       try {
@@ -1019,31 +1439,11 @@ actions(async (a, x, y, b) => {
     else closeSheet();
     toast("Manzil tanlandi");
   }
-  if (a === "gps-location") {
-    if (!navigator.geolocation) return toast("Bu qurilmada GPS mavjud emas");
-    b.disabled = true;
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (!b.isConnected) return;
-        editing.lat = coords.latitude;
-        editing.lng = coords.longitude;
-        locationMap?.setCoordinates([editing.lng, editing.lat]);
-        $("#pin-readout", dialog).textContent =
-          `Nuqta: ${editing.lat.toFixed(6)}, ${editing.lng.toFixed(6)}`;
-        b.disabled = false;
-        toast("Joylashuv aniqlandi");
-      },
-      (err) => {
-        if (!b.isConnected) return;
-        b.disabled = false;
-        toast(
-          err.code === 1
-            ? "Joylashuvga ruxsat berilmadi. Manzilni yozing."
-            : "Joylashuv aniqlanmadi. Manzilni yozing.",
-        );
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
-    );
+  if (a === "location-back") {
+    clearMaps();
+    if (locationReturnToCart) drawCart();
+    else if (editorFrom === "profile") profile();
+    else closeSheet();
   }
   if (a === "mode") {
     draft.mode = x;
@@ -1051,6 +1451,7 @@ actions(async (a, x, y, b) => {
     drawCart();
   }
   if (a === "promo") {
+    if (!promo && !draft.code?.trim()) return toast("Promokodni kiriting");
     if (promo) {
       promo = null;
       draft.code = "";
@@ -1058,9 +1459,31 @@ actions(async (a, x, y, b) => {
     drawCart();
   }
 });
-let generation = 0;
+let generation = 0,
+  orderGeneration = 0;
+let nextMenu;
+function scheduleMenu(data) {
+  clearTimeout(nextMenu);
+  const now = serverNow(),
+    day = localStamp(now).slice(0, 10),
+    r = data.restaurant;
+  const times = [
+    Date.parse(day + "T00:00+05:00") + 86400000,
+    r.pause,
+    r.busy,
+    r.nextOpening,
+    data.nextCampaign,
+    ...[r.start, r.end].map((t) => Date.parse(day + "T" + t + "+05:00")),
+    ...data.products.map((p) => p.stop_until),
+  ];
+  nextMenu = setTimeout(
+    () => refresh("menu"),
+    Math.min(...times.filter((t) => t > now)) - now + 100,
+  );
+}
 async function refresh(event = "sync") {
-  const id = ++generation;
+  const id = event === "orders" ? generation : ++generation;
+  const orderRequest = event === "menu" ? orderGeneration : ++orderGeneration;
   try {
     if (event === "sync" && customerSession) {
       const oldId = customerSession.id;
@@ -1074,9 +1497,10 @@ async function refresh(event = "sync") {
     }
     if (event !== "orders") {
       const data = await api("menu");
+      scheduleMenu(data);
       if (id !== generation) return;
       if (JSON.stringify(menu) !== JSON.stringify(data)) {
-        if (promo) {
+        if (promo && !busy) {
           try {
             promo = await api("promo/" + encodeURIComponent(promo.code));
           } catch (err) {
@@ -1087,36 +1511,77 @@ async function refresh(event = "sync") {
             }
           }
         }
+        if (id !== generation) return;
+        const previousTotal = menu && totals().total;
         menu = data;
         r = data.restaurant;
         products = data.products;
         if (!r[draft.mode]) draft.mode = r.delivery ? "delivery" : "pickup";
-        if (!$("#search")) topbar();
+        if (
+          !$("#search") ||
+          $("#top .phone")?.textContent.trim() !== r.phones[0]
+        )
+          topbar();
         render();
-        if (dialog.open && view === "cart") drawCart();
+        if (dialog.open && view === "cart" && !busy) {
+          drawCart();
+          if (previousTotal !== totals().total)
+            toast("Summa yangilandi. Savatni tekshiring.");
+        }
         if (dialog.open && view === "product") drawProduct();
       }
     }
     if (event !== "menu") {
       const list = await api("orders");
-      if (id !== generation) return;
+      if (orderRequest !== orderGeneration) return;
       if (JSON.stringify(list) !== JSON.stringify(orders)) {
         orders = list;
         if (dialog.open && view === "orders") track();
+        if (dialog.open && view === "ticket") track(ticketId);
       }
     }
   } catch (err) {
     failure(err);
-    if (!menu)
+    if (!menu) {
       $("#results").innerHTML = btn("retry", "Qayta urinish", "primary");
+      $("footer").innerHTML =
+        '<div class="footer-bottom"><div class="wrap">Qaroqchi Pizza <span class="clock">Beruniy <time id="beruniy"></time></span></div></div>';
+      tickClock();
+    }
   }
 }
 window.addEventListener("storage", (e) => {
   if (e.key === "qaroqchi-cart") {
     cart = read("cart", []);
+    for (const p of products) syncProduct(p);
     updateBadge();
     if (dialog.open && view === "cart") drawCart();
   }
+});
+const viewport = window.visualViewport;
+new ResizeObserver(([entry]) => {
+  if (entry.contentRect.height)
+    document.documentElement.style.setProperty(
+      "--nav-height",
+      entry.target.offsetHeight + "px",
+    );
+}).observe($("#mobile"));
+function fitKeyboard() {
+  if (!viewport) return;
+  const keyboard = Math.max(
+    0,
+    innerHeight - viewport.height - viewport.offsetTop,
+  );
+  document.documentElement.style.setProperty("--keyboard", keyboard + "px");
+  if (keyboard > 60 && dialog.classList.contains("bottom-sheet")) setTall(true);
+  if (keyboard > 60 && dialog.contains(document.activeElement))
+    document.activeElement.scrollIntoView({ block: "nearest" });
+}
+viewport?.addEventListener("resize", fitKeyboard);
+viewport?.addEventListener("scroll", fitKeyboard);
+new MutationObserver(setNavigation).observe(dialog, {
+  attributes: true,
+  attributeFilter: ["open", "class"],
 });
 $("#results").onclick = (e) => {
   if (e.target.dataset.act === "retry") location.reload();

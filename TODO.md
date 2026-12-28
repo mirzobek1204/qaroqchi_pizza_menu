@@ -1,4 +1,39 @@
-# Qaroqchi Pizza · V2.3 ochiq ishlar
+# V2.6 · Ochiq ishlar
+
+- **BLOCKED** Google Cloud loyihasida billing va Geocoding API mavjudligini tasdiqlash. Kalitning ruxsat etilgan sayt va API ro‘yxatini tekshirish. Keyin pin orqali teskari geokodlashni qayta sinash.
+- **PARTIAL** Jismoniy telefonda GPS, klaviatura, PWA o‘rnatilishi, fon rejimi va simli/Bluetooth karnay balandligini tekshirish. Chrome sinovida geolokatsiya koordinatalari dasturiy berildi.
+- **PARTIAL** Haqiqiy ish vaqtini administrator belgilaydi. Production tezligi o‘lchanmadi. Alohida ruxsatsiz deploy va production migratsiyasi bajarilmaydi.
+- Avvaldan narxi tasdiqlanmagan ikki ichimlik uchun mavjud filtr saqlandi. [Bajarilgan ishlar](RELEASE_NOTES.md).
+
+---
+
+## Tarixiy qaydlar
+
+Quyida oldingi versiyalar saqlangan. V2.6 uchun yuqoridagi ko‘rsatmalar amal qiladi.
+
+# Qaroqchi Pizza · V2.4
+
+## V2.5 lokal tekshiruvlari
+
+- [x] `.env` dan lokal admin login va Google Maps Demo key o‘qish.
+- [x] Izolyatsiyalangan `data/local-v25/menu.db` SQLite preview.
+- [x] Desktop va mobil katalog kartalari, mahsulot bottom sheet va dinamik narxlar.
+- [x] Admin mahsulot yaratish/tahrirlash, rasm previewsi, ko‘rinish toggle’i va mobil navigatsiya.
+- [x] Build, lint, API, storefront, admin va account E2E sinovlari.
+- [x] `qa/v25/` screenshot galereyasi.
+- [ ] Google Demo key bilan gerçek plitalar va Places quota’ni qo‘lda minimal tekshirish.
+- [ ] Fizik Android qurilmada GPS, klaviatura, PWA va fon audio tekshiruvi.
+
+- [x] Ajratilgan SQLite, soxta SMS va mahalliy manzil qidiruvi bilan preview.
+- [x] Asl ranglar va brend, V2.3 rasmlari, variant 02 kartochkalari, qidiruvdan boshlanadigan manzil oynasi, Beruniy soati.
+- [x] 13 ekran, 200% matn, OTP, akkaunt, savat, admin, SSE, ovoz, takroriy yuborish va PWA uchun lokal QA.
+- [ ] Jismoniy Android telefonda klaviatura, GPS aniqligi, ruxsatlar, sensorli xarita, PWA o‘rnatish va fon rejimidagi ovozni tekshirish.
+- [ ] Jonli qidiruv uchun avtoto‘ldirishga ruxsatli geokoder, Beruniy qamrovi va manba talablari bo‘yicha tekshiruv. Buni [lokal preview](HANDOFF.md) dan alohida bajaring.
+- [ ] Ikki yashirin ichimlik narxini restoran tasdiqlagach, amaldagi server filtri va testlarni katalog qaroriga moslashtirish.
+
+## V2.3 dan qolgan tarixiy ro‘yxat
+
+Quyidagi tashqi xizmat ishlari V2.4 lokal sinoviga kirmaydi.
 
 - [x] Neon PostgreSQL ko‘chirish, zaxira, tiklash va restart sinovlari.
 - [x] Render Free uchun disk talab qilmaydigan Blueprint.

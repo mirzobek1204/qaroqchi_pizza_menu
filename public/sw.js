@@ -1,4 +1,4 @@
-const CACHE = "qaroqchi-static-v23-8";
+const CACHE = "qaroqchi-static-v26-2";
 const ASSETS = [
   "/",
   "/base.css",
@@ -10,12 +10,21 @@ const ASSETS = [
   "/shop.js",
   "/manifest.webmanifest",
   "/assets/logo.webp",
+  "/assets/icon-192.png",
+  "/assets/icon-512.png",
   "/assets/banner.webp",
-  "/assets/outfit-latin-wght-normal.woff2",
   "/assets/dm-sans-latin-wght-normal.woff2",
 ];
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll(
+          ASSETS.map((url) => new Request(url, { cache: "reload" })),
+        ),
+      ),
+  );
   self.skipWaiting();
 });
 self.addEventListener("activate", (event) => {
@@ -39,6 +48,9 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || event.request.method !== "GET")
     return;
   if (
+    (!ASSETS.includes(url.pathname) &&
+      !url.pathname.startsWith("/assets/food/")) ||
+    url.search ||
     url.pathname.startsWith("/admin") ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/uploads/")
@@ -63,7 +75,11 @@ self.addEventListener("fetch", (event) => {
             }
             return response;
           })
-          .catch(() => caches.match("/")),
+          .catch(() =>
+            event.request.mode === "navigate"
+              ? caches.match("/")
+              : Response.error(),
+          ),
     ),
   );
 });

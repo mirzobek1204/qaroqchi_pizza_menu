@@ -1,4 +1,44 @@
+# Qaroqchi Pizza · V2.6
+
+V2.5 ishchi nusxasi davom ettirildi. Asl pitsa banneri statik, ikkilamchi aksiyalar alohida. Variant, savat, sevimlilar, to‘rt bosqichli kuzatuv, baho va manzil tanlash mobil ekranlarga moslandi. Menyu va buyurtma so‘rovlari uchun alohida versiya hisoblagichlari aksiyali buyurtma paytida bir-birining javobini bekor qilishini oldini oladi.
+
+Admin bo‘limlari, SSE hodisalari, ovoz, hisobot, audit, Tashkent jadvali va real xarita qo‘shildi. PostgreSQL va SQLite sinovlari muvaffaqiyatli. Lokal 20 buyurtma uchun p95 59.203 ms. [Natijalar va cheklovlar](RELEASE_NOTES.md). Production o‘zgartirilmadi.
+
+---
+
+## Tarixiy qaydlar
+
+Quyida oldingi versiyalar saqlangan. V2.6 uchun yuqoridagi ko‘rsatmalar amal qiladi.
+
 # Qaroqchi Pizza
+
+## 2026-12-28 · V2.5 lokal UI va integratsiya bosqichi
+
+- `preview:local` mavjud `.env` qiymatlarini o‘qiydi, lekin DB ulanishini SQLite `data/local-v25/menu.db` ga majburlaydi. Lokal muhit admin akkaunti xeshlangan holda yaratiladi yoki yangilanadi.
+- Google Maps JavaScript loaderi, browser GPS ko‘rsatkichi va Places autocomplete qo‘shildi. Google key mavjud bo‘lmagan holat uchun qo‘lda manzil fallbacki saqlandi.
+- Desktop katalog kartalari ixcham gorizontal o‘lcham selectoriga, mobil kartalar ikki ustunli ko‘rinishga va tanlash bottom sheet oqimiga o‘tkazildi.
+- Admin mahsulot formasiga `Menyuda ko‘rsatish`, rasm previewsi, o‘lcham/narx satrlari va Buyurtmalar ekraniga tezkor `+ Taom qo‘shish` qo‘shildi. Mobil pastki navigatsiya asosiy uch bo‘limga qisqartirildi.
+- `npm.cmd run build`, `npm.cmd run lint`, `npm.cmd test`, storefront E2E, admin E2E va account E2E lokal testlar bilan tekshirildi. Screenshotlar `qa/v25/` da saqlandi.
+
+Cheklovlar
+
+- Google Maps’ning haqiqiy plitalari va Places quota holati Demo key ruxsatlariga bog‘liq. Avtomatlashtirilgan testlarda tashqi xarita mock qilinadi.
+- Android fizik qurilmasida GPS aniqligi, virtual klaviatura, PWA o‘rnatilishi va fon audio sinovdan o‘tkazilmagan.
+
+## 2026-12-28 · V2.4 lokal
+
+- `release/qaroqchi-pizza-v2` ustida Express interfeysi yangilandi. Asl mustaqil sahifa, 34 ta WebP taom rasmi va logotiplar o‘zgartirilmadi. Mahalliy menyu nusxasi bo‘yicha 7 toifa va 68 narx mos. 32 ta taom ochiq, 2 ta ichimlik V2.3 qoidasiga binoan narxi tasdiqlanguncha yopiq.
+- Asl qizil va krem ranglar, navigatsiya, 4 slaydli hero, ixcham toifalar, birinchi qatordan keyingi aksiya va och rangli footer. Soat Asia/Tashkent bo‘yicha daqiqa almashganda va sahifaga qaytganda yangilanadi. Tarmoqsiz ham ishlaydi.
+- Variant 02 o‘lcham va narx qatorlari, alohida miqdorlar, sevimlilar, tafsilotlar, qo‘shimchalar, buyurtma tarixi, +998 kirish va mehmon rejimi tekshirildi. OTP uchun 60 va 180 soniyalik muddatlar server qoidalaridan olinadi. Chegaralar o‘zgarmadi.
+- Qidiruvdan boshlanadigan manzil oynasi takliflar, to‘liq ekran, GPS, pin, qo‘lda kiritish va saqlashni qo‘llaydi. Sinov rejimi tashqi tarmoqqa chiqmaydi. Yandex va MapLibre testlari soxta SDK bilan bajarildi. Haqiqiy geokoder va qurilma tekshiruvi ochiq.
+- `npm.cmd run build`, `npm.cmd run lint`, 20/20 API, Chrome E2E, account, storefront, resilience, recovery va menyu solishtirish sinovlari o‘tdi. Qo‘shimcha sinovda server saqlagandan so‘ng javob uzildi, sekin qayta urinish va ikki marta bosish natijasida bitta yozuv qoldi.
+- 320×568, 360×800, 375×812, 390×844, 412×915, 430×932, 768×1024, 820×1180, 1024×768, 1280×720, 1366×768, 1440×900 va 1920×1080 tekshirildi. Chrome’da 200% ildiz shrift o‘lchami, uzun matn, fokus, qisqartirilgan harakat ham tekshirildi. 320 px da narx, 1024 px da kattalashtirilgan sarlavha, xaritani kengaytirish va mobil oynalardagi ortiqcha bo‘shliq tuzatildi.
+- Bir to‘liq E2E yurishida dastlabki Web Audio signali 119 ms, eslatma 15 051 ms, qabuldan keyin 15,7 soniya jimlik. SSE tiklanishi va zaxira so‘rovi alohida tekshirildi. Zaxira tekshiruvi 11 373 ms da yangilandi. Bu raqamlar fizik karnay o‘lchovi emas.
+- Bir martalik, cheklovsiz lokal Chrome o‘lchovida 390×844 uchun LCP 788 ms, 1440×900 uchun 296 ms. Dastlabki 1,5 soniyada ikkala oynada ham CLS 0. Mahalliy menyuning 32 ta rasmidan mos ravishda 8 va 12 tasi shu vaqtgacha yuklandi. Bu natija haqiqiy mobil tarmoq tezligini ifodalamaydi.
+- PWA statik keshida menyudagi rasmlar yuklangach 46 ta yozuv. API, admin va yuklamalar yo‘q. Tarmoq uzilganda qayta yuklash, soat va qayta ulanish sinovdan o‘tdi.
+- [Lokal menyu](http://127.0.0.1:3240/) va [admin](http://127.0.0.1:3240/admin) ishlaydi. Ekranlar `qa/v24/` da. [Topshirish qaydlari](HANDOFF.md). Hech qanday deploy, push, Neon ulanishi, haqiqiy SMS, balans so‘rovi, to‘lov yoki Telegram xabari bajarilmadi.
+
+Quyida oldingi versiyalarning tarixiy qaydlari berilgan.
 
 ## 2026-12-28 · Neon PostgreSQL va Render Free
 

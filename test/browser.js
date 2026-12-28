@@ -3,12 +3,15 @@ const assert = require("node:assert/strict");
 const start = require("./fixture");
 const fs = require("node:fs");
 const take = (page, name) =>
-  page.screenshot({ path: "qa/" + name + ".png", animations: "disabled" });
-const click = (page, a) =>
-  page
+  page.screenshot({ path: "qa/v26/" + name + ".png", animations: "disabled" });
+const click = async (page, a) => {
+  if (a.startsWith("tab:") && (await page.locator("aside").isHidden()))
+    await page.click("header [data-act=sidebar]");
+  return page
     .locator('[data-act="' + a + '"]:visible')
     .first()
     .click();
+};
 const wait = (p, selector) =>
   p.locator(selector).first().waitFor({ timeout: 7500 });
 async function run() {
@@ -32,9 +35,15 @@ async function run() {
         }),
       );
       await context.exposeBinding("started", ({ page }, t, hz) => {
-        if (hz === 740) rings.push({ time: t, tab: page.url() });
+        if (hz === 980) rings.push({ time: t, tab: page.url() });
       });
       await context.addInitScript(() => {
+        const buffer = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function (...args) {
+          const result = buffer.apply(this, args);
+          if (this.context.state === "running") window.started(Date.now(), 980);
+          return result;
+        };
         const start = OscillatorNode.prototype.start;
         OscillatorNode.prototype.start = function (...args) {
           const result = start.apply(this, args);
@@ -67,7 +76,7 @@ async function run() {
     assert.equal(rings.length, 1);
     rings.length = 0;
     await click(a, "close");
-    const widths = [320, 360, 390, 430, 768, 1024, 1366, 1440, 1920];
+    const widths = [320, 360, 375, 390, 414, 430, 768, 1024, 1366, 1440, 1920];
     for (const width of widths) {
       for (const page of [shop, a]) {
         await page.setViewportSize({ width, height: width <= 430 ? 844 : 960 });
@@ -80,6 +89,16 @@ async function run() {
       }
     }
     console.log("Homepage + dashboard widths", widths);
+    const category = shop.locator("#cats .category-card").first();
+    await category.hover();
+    await shop.waitForFunction(
+      () =>
+        getComputedStyle(document.querySelector("#cats .category-card"))
+          .color === "rgb(255, 255, 255)",
+    );
+    await category.click();
+    await shop.mouse.move(10, 10);
+    assert.ok(await shop.locator("#cats .category-card.primary").count());
     await shop.setViewportSize({ width: 390, height: 844 });
     await shop.fill("#search", "lavash");
     assert.equal(await shop.locator(".card").count(), 5);
@@ -124,6 +143,10 @@ async function run() {
     await shop.click("#checkout .sticky button");
     await wait(a, '[data-act^="advance"]');
     await wait(shop, ".ticket");
+    assert.equal(await shop.locator(".journey li").count(), 4);
+    await click(shop, "ticket:1");
+    await wait(shop, ".details-sheet .total");
+    await take(shop, "details-mobile");
     await a.waitForTimeout(1000);
     assert.equal(rings.length, 1);
     assert.ok(rings[0].time - sent < 3000);
@@ -131,19 +154,23 @@ async function run() {
     await b.reload();
     await wait(b, ".metrics");
     await click(b, "enable");
-    await a.waitForTimeout(15100);
+    for (let i = 0; i < 90 && rings.length < 2; i++) await a.waitForTimeout(50);
     assert.equal(rings.length, 2);
     const ms = rings[1].time - rings[0].time;
     console.log("Reminder interval (ms)", ms);
-    assert.ok(ms >= 14900 && ms < 16500);
+    assert.ok(ms >= 2900 && ms < 3800);
     await click(a, "advance:1:accepted");
     await wait(shop, ".ticket .accepted");
-    await a.waitForTimeout(15700);
+    await a.waitForTimeout(3500);
     assert.equal(rings.length, 2);
-    console.log("Accepted, no new sound after 15.7s");
+    console.log("Accepted, no new sound after 3.5s");
     for (const status of ["preparing", "ready", "delivering", "done"]) {
       await click(a, "advance:1:" + status);
       await wait(shop, ".ticket ." + status);
+      if (status === "ready")
+        assert.equal(await shop.locator(".journey .complete").count(), 1);
+      if (status === "done")
+        assert.equal(await shop.locator(".journey .complete").count(), 4);
     }
     await a.waitForFunction(
       () =>
@@ -168,6 +195,7 @@ async function run() {
     await shop.click("#checkout .sticky button");
     await wait(a, '[data-act="advance:2:accepted"]');
     await wait(shop, ".ticket .new");
+    assert.match(await shop.innerText(".journey"), /Olib ketishga tayyor/);
     for (const width of widths) {
       await a.setViewportSize({ width, height: width <= 430 ? 844 : 1000 });
       assert.equal(
@@ -223,8 +251,19 @@ async function run() {
     await a.fill("[name=reason]", "Sinov");
     await a.click("#reject [type=submit]");
     await wait(a, ".ordergrid .cancelled");
-    await a.waitForTimeout(14600);
-    assert.equal(rings.length, initial + 3);
+    for (let i = 0; i < 80 && rings.length < initial + 3; i++)
+      await a.waitForTimeout(50);
+    const n = rings.length;
+    console.log(
+      "Two new alerts and reminders (ms)",
+      rings.slice(initial).map((r) => r.time - rings[initial].time),
+    );
+    assert.ok(n >= initial + 3);
+    for (let j = initial + 2; j < n; j++)
+      assert.ok(
+        rings[j].time - rings[j - 1].time >= 2900,
+        "No duplicate reminders",
+      );
     assert.ok(
       (
         await customer.request.post(url + "/api/orders/" + two + "/cancel", {
@@ -232,9 +271,9 @@ async function run() {
         })
       ).ok(),
     );
-    await a.locator("#pending button").waitFor({ state: "hidden" });
-    await a.waitForTimeout(15500);
-    assert.equal(rings.length, initial + 3);
+    await a.locator("#pending [data-act=pending]").waitFor({ state: "hidden" });
+    await a.waitForTimeout(3400);
+    assert.equal(rings.length, n);
     console.log(
       "Pending reminders continue after rejection and stop on customer cancellation",
     );

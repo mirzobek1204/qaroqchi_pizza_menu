@@ -99,9 +99,16 @@ async function validateImage(image) {
   );
   return image.slice(9);
 }
-async function modify(b) {
+async function modify(b, adminId) {
   await tx(async () => {
     const { action, id } = b;
+    if (id != null) int(id);
+    if (adminId)
+      await require("./activity").record(
+        "catalog." + str(action, 40),
+        id || null,
+        adminId,
+      );
     const product = async () => {
       const p = await db
         .prepare("SELECT * FROM products WHERE id=? AND sample=0")
@@ -324,6 +331,8 @@ async function modify(b) {
         str(b.description, 500, false),
         str(b.ingredients, 500, false),
         pic,
+        int(b.sort_order ?? old?.sort_order ?? 100, 0, 100000),
+        Number(b.is_active !== false),
         Number(b.is_featured === true),
         nowIso(),
       ];
@@ -331,14 +340,14 @@ async function modify(b) {
       if (id)
         await db
           .prepare(
-            "UPDATE products SET category_id=?,name=?,description=?,ingredients=?,image_path=?,is_featured=?,updated_at=? WHERE id=?",
+            "UPDATE products SET category_id=?,name=?,description=?,ingredients=?,image_path=?,sort_order=?,is_active=?,is_featured=?,updated_at=? WHERE id=?",
           )
           .run(...fields, id);
       else
         pid = (
           await db
             .prepare(
-              "INSERT INTO products(category_id,name,description,ingredients,image_path,is_featured,updated_at,created_at) VALUES(?,?,?,?,?,?,?,?) RETURNING id",
+              "INSERT INTO products(category_id,name,description,ingredients,image_path,sort_order,is_active,is_featured,updated_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING id",
             )
             .get(...fields, nowIso())
         ).id;

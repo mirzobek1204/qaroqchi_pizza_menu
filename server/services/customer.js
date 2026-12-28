@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const { db, nowIso, tx } = require("../db");
 const { check, str, int } = require("./settings");
 
+const otpRules = { resend: 60, lifetime: 180 };
 const localSecret = crypto.randomBytes(32);
 const secret = () => process.env.SESSION_SECRET || localSecret;
 const hash = (value) =>
@@ -90,7 +91,7 @@ async function requestCode(req, res, sms) {
       "SELECT count(*) n FROM customer_otps WHERE phone=? AND created_at>?",
     );
     check(
-      !(await count.get(phone, since(60000))).n,
+      !(await count.get(phone, since(otpRules.resend * 1000))).n,
       "Yangi kodni 60 soniyadan keyin so‘rang",
       429,
     );
@@ -139,7 +140,13 @@ async function requestCode(req, res, sms) {
         .prepare(
           "INSERT INTO customer_otps(phone,code_hash,expires,ip,created_at,used) VALUES(?,?,?,?,?,1) RETURNING id",
         )
-        .get(phone, hash(phone + ":" + code), now + 180000, ip, nowIso())
+        .get(
+          phone,
+          hash(phone + ":" + code),
+          now + otpRules.lifetime * 1000,
+          ip,
+          nowIso(),
+        )
     ).id;
   });
   await sms(phone, code, registration, key);
@@ -341,17 +348,37 @@ async function update(c, b) {
   });
   return await profile(c);
 }
-async function list() {
+async function list(query = {}) {
+  const { where, args, offset } = require("./reports").pageFilter(
+    query,
+    "c.created_at",
+  );
+  if (query.q) {
+    const term =
+      "%" + require("./settings").str(query.q, 90).toLowerCase() + "%";
+    where.push("(lower(c.name) LIKE ? OR c.phone LIKE ?)");
+    args.push(term, term.replace(/ /g, ""));
+  }
+  const segment = new Map([
+    ["new", "=0"],
+    ["once", "=1"],
+    ["returning", ">1"],
+  ]).get(query.segment);
+  const having = segment
+    ? " HAVING count(CASE WHEN o.status='done' THEN 1 END)" + segment
+    : "";
+  if (query.page) args.push(offset);
   return await db
     .prepare(
       `SELECT c.id,c.name,c.phone,c.created_at,c.verified_at,
-    count(CASE WHEN o.status='done' THEN 1 END) completed_orders,
+    count(o.id) total_orders, count(CASE WHEN o.status='done' THEN 1 END) completed_orders,
     COALESCE(sum(CASE WHEN o.status='done' THEN o.total ELSE 0 END),0) total_spent,
-    max(o.created_at) last_order_at FROM customers c LEFT JOIN orders o ON o.customer_id=c.id GROUP BY c.id ORDER BY c.id DESC`,
+    max(o.created_at) last_order_at FROM customers c LEFT JOIN orders o ON o.customer_id=c.id ${where.length ? "WHERE " + where.join(" AND ") : ""} GROUP BY c.id ${having} ORDER BY c.id DESC ${query.page ? "LIMIT 13 OFFSET ?" : ""}`,
     )
-    .all();
+    .all(...args);
 }
 module.exports = {
+  otpRules,
   profile,
   update,
   normalizePhone,

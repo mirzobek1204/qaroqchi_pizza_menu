@@ -5,7 +5,8 @@ const base = path.resolve(__dirname, "../qa");
 fs.mkdirSync(base, { recursive: true });
 const temp = fs.mkdtempSync(path.join(base, "isolated-"));
 const postgres = process.env.QP_TEST_PG === "1";
-if (postgres) require("dotenv").config();
+if (postgres && URL.parse(process.env.DATABASE_URL)?.hostname !== "127.0.0.1")
+  throw Error("Use isolated PostgreSQL on 127.0.0.1");
 if (postgres && !process.env.DATABASE_URL)
   throw Error("DATABASE_URL required for PostgreSQL tests");
 const schema = "qaroqchi_qa_" + randomBytes(12).toString("hex");
@@ -13,6 +14,10 @@ Object.assign(process.env, {
   DATABASE_URL: postgres ? process.env.DATABASE_URL : "",
   DB_ENGINE: postgres ? "postgres" : "sqlite",
   PG_SCHEMA: schema,
+  QP_LISTEN_URL:
+    postgres && process.env.QP_TEST_RELAY === "1"
+      ? process.env.DATABASE_URL
+      : "",
   SESSION_SECRET: randomBytes(32).toString("hex"),
   DB_PATH: path.join(temp, "test.db"),
   UPLOAD_DIR: path.join(temp, "images"),
@@ -23,6 +28,10 @@ Object.assign(process.env, {
   SMS_LIVE_ENABLED: "0",
   SMS_DAILY_LIMIT: "0",
   YANDEX_MAPS_KEY: "",
+  GOOGLE_MAPS_BROWSER_KEY: "",
+  GOOGLE_MAPS_DEMO_KEY: "",
+  RESTAURANT_LAT: "",
+  RESTAURANT_LNG: "",
   SITE_URL: "http://localhost:3000",
   TELEGRAM_BOT_TOKEN: "",
   TELEGRAM_CHAT_ID: "",
@@ -57,6 +66,7 @@ async function start() {
   return {
     db,
     credentials,
+    server,
     url: "http://127.0.0.1:" + server.address().port,
     async close() {
       server.close();

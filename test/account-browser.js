@@ -1,11 +1,14 @@
 const assert = require("node:assert/strict");
 const start = require("./fixture");
 const { chromium } = require("playwright");
-const click = (page, act) =>
-  page
+const click = async (page, act) => {
+  if (act.startsWith("tab:") && (await page.locator("aside").isHidden()))
+    await page.click("header [data-act=sidebar]");
+  return page
     .locator('[data-act="' + act + '"]:visible')
     .first()
     .click();
+};
 const fits = async (page) =>
   assert.deepEqual(
     await page.evaluate(() => [
@@ -109,7 +112,7 @@ async function main() {
     await s.waitForSelector(".campaign-card");
     await fits(s);
     assert.match(await s.innerText(".campaign-countdown"), /soniya/);
-    await click(s, "next-slide");
+    assert.equal(await s.locator("#hero img").count(), 1);
     await s.waitForSelector(".campaign-card");
     await s.bringToFront();
     await click(s, "copy-promo:YANGI");
@@ -195,9 +198,39 @@ async function main() {
     ])
       await click(a, "advance:1:" + state);
     await click(s, "review:1");
-    await s.selectOption("#review select", "5");
+    assert.equal(await s.locator("#review select").count(), 0);
+    await s.click("#review button");
+    assert.equal(await s.locator("#review:invalid").count(), 1);
+    for (let i = 1; i <= 5; i++) {
+      await s
+        .locator(".stars label")
+        .nth(i - 1)
+        .click();
+      assert.equal(await s.locator(".stars .lit").count(), i);
+      assert.ok((await s.innerText("#review output")).includes(i + "/5"));
+    }
+    await fits(s);
+    await s.screenshot({ path: "qa/v26/rating.png", animations: "disabled" });
+    await click(a, "tab:reviews");
+    await a.selectOption("#search [name=rating]", "5");
+    await a.waitForSelector("#ratingStats h3");
     await s.fill("#review textarea", "Ajoyib");
     await s.click("#review button");
+    await a.waitForSelector('#list article:has-text("Ajoyib")');
+    await a.waitForSelector('#ratingStats h3:has-text("5.00")');
+    await fits(a);
+    await click(a, "tab:reports");
+    await a.waitForSelector("#chart meter");
+    await a.selectOption("[name=range]", "custom");
+    await a.waitForSelector('#excel[href*="period=custom"]');
+    for (const option of await a
+      .locator("[name=graph] option")
+      .evaluateAll((nodes) => nodes.map((n) => n.value))) {
+      await a.selectOption("[name=graph]", option);
+      await fits(a);
+    }
+    await a.waitForSelector('#chart:has-text("YANGI")');
+    await click(a, "tab:orders");
     await a.waitForSelector('.rating:has-text("Ajoyib")');
     await s.waitForSelector('.ticket:has-text("Ajoyib")');
     await click(s, "close");
@@ -221,6 +254,27 @@ async function main() {
       1,
     );
     await click(a, "tab:settings");
+    assert.equal(await s.locator("[data-footer-map]").count(), 1);
+    await a.fill("[name=restaurantLat]", "41.6900375");
+    await a.fill("[name=restaurantLng]", "60.739171875");
+    await a.fill("[name=address]", "Sinov manzili");
+    await a.fill("[name=mapUrl]", "https://maps.app.goo.gl/test");
+    await a.fill("[name=start]", "21:00");
+    await a.fill("[name=end]", "04:00");
+    await a.check("[name=automatic]");
+    await a.click("#settings [type=submit]");
+    await s.waitForSelector("footer:has-text('Sinov manzili')");
+    assert.match(await s.innerText("footer"), /21:00 – 04:00/);
+    assert.equal(
+      await s.getByText("Xaritada ko‘rish").getAttribute("href"),
+      "https://maps.app.goo.gl/test",
+    );
+    assert.match(
+      decodeURIComponent(
+        await s.getByText("Yo‘nalish olish").getAttribute("href"),
+      ),
+      /destination=41.6900375,60.739171875/,
+    );
     await click(a, "menu-qr");
     await a.waitForFunction(
       () => document.querySelector(".qr")?.naturalWidth > 0,

@@ -67,7 +67,7 @@ async function run() {
       (await customer.request.post(url + "/api/orders", { data })).status(),
       201,
     );
-    await p.locator("#pending button").waitFor({ timeout: 16000 });
+    await p.locator("#pending button").first().waitFor({ timeout: 16000 });
     console.log(
       "PASS · blocked audio, retry, mute, volume, polling fallback (ms)",
       Date.now() - time,

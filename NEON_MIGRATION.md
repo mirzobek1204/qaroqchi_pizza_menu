@@ -1,3 +1,17 @@
+# V2.6 · PostgreSQL va SQLite
+
+[002.sql](server/migrations/002.sql) `activity` jadvali va buyurtma, sharh, mijoz va audit indekslarini qo‘shadi. `001.sql` o‘zgarmagan. Ish vaqti va manzil `settings.platform_config` da. Yangi buyurtmalar rasm va toifa nusxasini ham saqlaydi. Eski yozuvlarning yo‘q tarixi tiklab yozilmaydi.
+
+Kelajakda yangilashdan oldin bazaning provayder nusxasini yoki eski versiya orqali zaxirasini oling. `npm.cmd run db:migrate` tanlangan bazadagi versiya va nazorat summalarini tekshiradi. V1 uchun `upgraded`, qayta ishga tushirilganda `unchanged` kutiladi. PostgreSQL serveri ikkala versiyani tekshiradi. SQLite ishga tushganda qo‘shimcha sxemani avtomatik yaratadi.
+
+Sinov uchun faqat maxsus lokal PostgreSQL bazasini ishlating. PowerShell sessiyasida `DATABASE_URL` ni vaqtinchalik `127.0.0.1` ulanishiga va `QP_TEST_PG` ni `1` ga sozlang. `npm.cmd test`, `npm.cmd run test:relay`, `npm.cmd run e2e:latency` vaqtinchalik `qaroqchi_qa_*` sxemalaridan foydalanadi. Test rejimida masofaviy baza rad etiladi. Reliz tekshiruvida Neon ishlatilmadi.
+
+---
+
+## Tarixiy qaydlar
+
+Quyida oldingi versiyalar saqlangan. V2.6 uchun yuqoridagi ko‘rsatmalar amal qiladi.
+
 # SQLite → Neon PostgreSQL
 
 V2.3 `DATABASE_URL` mavjud bo‘lsa PostgreSQL ishlatadi. `DB_ENGINE=postgres` ulanish manzilisiz ishga tushishni to‘xtatadi. TLS sertifikati tekshiriladi. [Neon pooled ulanishi](https://neon.com/docs/connect/connection-pooling) uchun har bir tranzaksiya bitta ulanishda ishlaydi. Dastur sxema nomi bilan so‘rov beradi. Yozuv tranzaksiyalari uchun sxemaga tegishli advisory lock buyurtma raqamlari, promo va SMS limitlari bo‘yicha parallel so‘rovlarni tartiblaydi.

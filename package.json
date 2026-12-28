@@ -1,6 +1,6 @@
 {
   "name": "qaroqchi-pizza",
-  "version": "2.3.0",
+  "version": "2.6.0",
   "description": "Qaroqchi Pizza — buyurtma tizimi (mijoz sayti + admin panel + API)",
   "private": true,
   "engines": {
@@ -12,11 +12,18 @@
     "seed": "node server/seed.js",
     "admin": "node server/admin.js",
     "backup": "node server/backup.js",
-    "test": "node --test test/api.test.js test/v23.test.js test/continuation.test.js",
+    "test": "node --test test/api.test.js test/v23.test.js test/continuation.test.js test/hours.test.js test/reports.test.js",
+    "test:relay": "node test/relay.js",
+    "e2e:latency": "node test/latency.js",
+    "e2e:recovery": "node test/recovery.js",
+    "e2e:resilience": "node test/resilience.js",
     "e2e": "node test/browser.js",
+    "e2e:v26": "node test/v26-browser.js",
+    "e2e:storefront": "node test/storefront.js",
     "build": "node server/assets.js",
     "lint": "prettier --check server public/*.js admin/*.js test",
     "preview": "node server/preview.js",
+    "preview:local": "node server/preview.js --mock --isolated",
     "preview:mock": "node server/preview.js --mock",
     "e2e:account": "node test/account-browser.js",
     "preview:devsms": "node server/preview.js --manual-sms",
@@ -38,9 +45,11 @@
     "lucide-static": "^1.94.0",
     "pg": "^8.23.1",
     "qrcode-terminal": "^0.11.0",
-    "sharp": "^0.34.5"
+    "sharp": "^0.34.5",
+    "write-excel-file": "^4.1.24"
   },
   "devDependencies": {
+    "fflate": "^0.8.4",
     "playwright": "^1.57.0",
     "prettier": "^3.10.3"
   }

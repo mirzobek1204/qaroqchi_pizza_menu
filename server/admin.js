@@ -1,10 +1,16 @@
-require("dotenv").config();
+const isolated = process.argv.includes("--isolated");
+if (isolated) {
+  if (!process.argv.includes("--preview") || !process.argv.includes("--mock"))
+    throw Error("Use --preview --mock --isolated");
+} else require("dotenv").config();
 if (process.argv.includes("--preview")) {
   process.env.DATABASE_URL = "";
   process.env.DB_ENGINE = "sqlite";
-  process.env.DB_PATH = process.argv.includes("--mock")
-    ? "data/mock-preview.db"
-    : "data/preview.db";
+  process.env.DB_PATH = isolated
+    ? "data/local-v25/menu.db"
+    : process.argv.includes("--mock")
+      ? "data/mock-preview.db"
+      : "data/preview.db";
   process.env.DEMO = "1";
 }
 const { db, nowIso } = require("./db");

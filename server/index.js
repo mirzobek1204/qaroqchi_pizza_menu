@@ -1,5 +1,6 @@
 "use strict";
-require("dotenv").config();
+if (process.env.NODE_ENV !== "test" && process.env.QP_ISOLATED !== "1")
+  require("dotenv").config();
 const express = require("express");
 const path = require("node:path");
 const helmet = require("helmet");
@@ -11,7 +12,7 @@ const catalog = require("./services/catalog");
 const telegram = require("./services/telegram");
 const customer = require("./services/customer");
 const sms = require("./services/sms");
-const { db, pg } = require("./db");
+const { db, pg, tx } = require("./db");
 if (!pg) require("./migrate")();
 const app = express(),
   prod = process.env.NODE_ENV === "production";
@@ -38,12 +39,17 @@ app.use(
           "https://api-maps.yandex.ru",
           yandexAssets,
           "https://unpkg.com",
+          "https://maps.googleapis.com",
+          "https://maps.gstatic.com",
         ],
         "style-src": [
           "'self'",
           "'unsafe-inline'",
           yandexAssets,
           "https://unpkg.com",
+          "https://maps.googleapis.com",
+          "https://maps.gstatic.com",
+          "https://*.googleapis.com",
         ],
         "connect-src": [
           "'self'",
@@ -52,18 +58,28 @@ app.use(
           "https://*.yandex.com",
           "https://*.yandex.net",
           "https://tiles.openfreemap.org",
+          "https://maps.googleapis.com",
+          "https://*.googleapis.com",
+          "https://*.gstatic.com",
+          "https://*.google.com",
           "https://unpkg.com",
         ],
         "img-src": [
           "'self'",
           "data:",
           "blob:",
+          "https://*.googleapis.com",
+          "https://*.gstatic.com",
+          "https://*.google.com",
+          "https://*.googleusercontent.com",
           "https://images.unsplash.com",
           "https://*.yandex.ru",
           "https://*.yandex.com",
           "https://*.yandex.net",
           "https://tiles.openfreemap.org",
         ],
+        "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
+        "frame-src": ["'self'", "https://www.google.com"],
         "frame-ancestors": ["'none'"],
         "upgrade-insecure-requests": prod ? [] : null,
       },
@@ -133,10 +149,14 @@ app.use(
   limit(900),
   (req, res, next) => {
     res.set("Cache-Control", "no-store");
+    res.set("X-Server-Time", String(Date.now()));
     if (req.method !== "GET") {
       const origin = req.get("origin");
       settings.check(
-        !origin || new URL(origin).host === req.get("host"),
+        !origin ||
+          (URL.parse(origin)?.host === req.get("host") &&
+            URL.parse(origin)?.protocol ===
+              (prod ? "https:" : req.protocol + ":")),
         "Ruxsat yo‘q",
         403,
       );
@@ -150,38 +170,42 @@ app.use(
   },
   express.json({ limit: "100kb" }),
 );
+const places = require("./services/places");
+app.post("/api/places", limit(90), async (req, res, next) => {
+  const controller = new AbortController();
+  res.once("close", () => controller.abort());
+  try {
+    res.json(await places.lookup(req.body, controller.signal));
+  } catch (err) {
+    next(err);
+  }
+});
 app.get("/api/map-config", (req, res) => {
   res.set("Cache-Control", "no-store");
-  res.json({ key: process.env.YANDEX_MAPS_KEY || "" });
+  res.json({
+    key: process.env.YANDEX_MAPS_KEY || "",
+    ...places.config(),
+  });
 });
-const streams = new Set();
-function stream(admin) {
-  return (req, res) => {
-    res.set({ "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
-    res.write("retry: 2500\ndata: sync\n\n");
-    const client = { res, admin, owner: req.owner };
-    streams.add(client);
-    const timer = setInterval(async () => {
-      if (admin && !(await auth.valid(req).catch(() => false)))
-        return res.end();
-      res.write(": ping\n\n");
-    }, 15000);
-    res.on("close", () => {
-      streams.delete(client);
-      clearInterval(timer);
-    });
-  };
-}
-function notify(owner) {
-  for (const s of streams)
-    if (!owner || s.admin || s.owner === owner)
-      s.res.write("data: " + (owner ? "orders" : "menu") + "\n\n");
-}
+const { stream, notify, stamp, listen, revoke } = require("./services/events");
+const { record, history } = require("./services/activity");
 const wrap = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
 app.use("/api/menu", wrap(auth.guest), require("./routes/menu"));
 app.use("/api/promo", require("./routes/promo"));
-app.get("/api/events", wrap(auth.guest), stream(false));
+app.get(
+  "/api/events",
+  wrap(auth.guest),
+  (req, res, next) => {
+    settings.check(
+      req.customerId || auth.read(req, "qp_guest"),
+      "Avval menyuni oching",
+      401,
+    );
+    next();
+  },
+  stream(false),
+);
 app.get(
   "/api/orders",
   wrap(auth.guest),
@@ -197,9 +221,12 @@ app.post(
       "Cookie fayllarini yoqing va sahifani yangilang",
     );
     const result = await orders.create(req.owner, req.body, req.customerId);
+    if (!result.repeat) {
+      notify("order", result.id, req.owner, stamp());
+      if (req.body.promo) notify("menu");
+    }
     res.status(result.repeat ? 200 : 201).json(result);
     if (!result.repeat) {
-      notify(req.owner);
       if (process.env.TELEGRAM_BOT_TOKEN)
         void telegram(
           (await orders.orders(req.owner)).find((o) => o.id === result.id),
@@ -213,7 +240,7 @@ app.post(
   wrap(async (req, res) => {
     await orders.review(+req.params.id, req.owner, req.body);
     res.json({ ok: true });
-    notify(req.owner);
+    notify("review", +req.params.id, req.owner);
   }),
 );
 app.post(
@@ -221,6 +248,8 @@ app.post(
   wrap(auth.guest),
   wrap(async (req, res) => {
     notify(
+      "order",
+      +req.params.id,
       await orders.transition(
         +req.params.id,
         { status: "cancelled" },
@@ -261,6 +290,7 @@ app.post(
   wrap(auth.guest),
   wrap(async (req, res) => {
     res.json(await customer.verify(req, res));
+    notify("customers");
   }),
 );
 app.get(
@@ -268,6 +298,7 @@ app.get(
   wrap(auth.guest),
   wrap(async (req, res) =>
     res.json({
+      otpRules: customer.otpRules,
       customer: req.customer ? await customer.profile(req.customer) : null,
       ...(process.env.DEMO === "1" &&
         process.env.SMS_PROVIDER === "devsms" &&
@@ -291,20 +322,87 @@ app.post(
       ok: true,
       customer: await customer.update(req.customer, req.body),
     });
+    if (req.body.name) notify("customers");
   }),
 );
 app.post("/api/admin/login", limit(10, 600000), wrap(auth.login));
 app.use("/api/admin", wrap(auth.guard));
-app.post("/api/admin/logout", wrap(auth.logout));
+app.post(
+  "/api/admin/logout",
+  (req, res, next) => {
+    revoke(req);
+    next();
+  },
+  wrap(auth.logout),
+);
 app.get("/api/admin/events", stream(true));
 app.get(
   "/api/admin/orders",
-  wrap(async (req, res) => res.json(await orders.orders())),
+  wrap(async (req, res) => {
+    const { page, customer, from, to, status, q, mode, feed } = req.query;
+    res.json(
+      await orders.orders(null, {
+        page:
+          page === undefined
+            ? undefined
+            : settings.int(Number(page), 1, 1000000),
+        customer:
+          customer === undefined
+            ? undefined
+            : settings.int(Number(customer), 1),
+        from,
+        to,
+        status,
+        q,
+        mode,
+        feed: feed === "1",
+      }),
+    );
+  }),
+);
+app.get(
+  "/api/admin/orders/:id",
+  wrap(async (req, res) => {
+    const [order] = await orders.orders(null, {
+      id: settings.int(Number(req.params.id), 1),
+    });
+    settings.check(order, "Topilmadi", 404);
+    res.json(order);
+  }),
+);
+app.get(
+  "/api/admin/reviews",
+  wrap(async (req, res) =>
+    res.json(await require("./services/reports").reviews(req.query)),
+  ),
+);
+app.get(
+  "/api/admin/activity",
+  wrap(async (req, res) => res.json(await history())),
+);
+app.get(
+  "/api/admin/analytics",
+  wrap(async (req, res) =>
+    res.json(await require("./services/reports").analytics(req.query)),
+  ),
+);
+app.get(
+  "/api/admin/report.xlsx",
+  limit(15),
+  wrap(async (req, res) => {
+    const file = await require("./services/reports").excel(req.query);
+    await record("export", null, req.adminId);
+    res.attachment("Qaroqchi-Pizza.xlsx").send(file);
+  }),
 );
 app.post(
   "/api/admin/orders/:id",
   wrap(async (req, res) => {
-    notify(await orders.transition(+req.params.id, req.body));
+    notify(
+      "order",
+      +req.params.id,
+      await orders.transition(+req.params.id, req.body, null, req.adminId),
+    );
     res.json({ ok: true });
   }),
 );
@@ -315,9 +413,13 @@ app.get(
 app.post(
   "/api/admin/customers/:id/revoke",
   wrap(async (req, res) => {
-    await db
-      .prepare("DELETE FROM customer_sessions WHERE customer_id=?")
-      .run(settings.int(+req.params.id, 1));
+    await tx(async () => {
+      await db
+        .prepare("DELETE FROM customer_sessions WHERE customer_id=?")
+        .run(settings.int(+req.params.id, 1));
+      await record("revoke", +req.params.id, req.adminId);
+    });
+    notify("customers");
     res.json({ ok: true });
   }),
 );
@@ -336,7 +438,7 @@ app.get(
 app.get("/api/admin/menu-qr.svg", require("./services/qr"));
 app.get(
   "/api/admin/customers",
-  wrap(async (req, res) => res.json(await customer.list())),
+  wrap(async (req, res) => res.json(await customer.list(req.query))),
 );
 app.post(
   "/api/admin/upload",
@@ -350,16 +452,19 @@ app.post(
 app.post(
   "/api/admin/catalog",
   wrap(async (req, res) => {
-    await catalog.modify(req.body);
-    notify();
+    await catalog.modify(req.body, req.adminId);
+    notify("menu");
     res.json({ ok: true });
   }),
 );
 app.post(
   "/api/admin/settings",
   wrap(async (req, res) => {
-    await settings.save(req.body);
-    notify();
+    await tx(async () => {
+      await settings.save(req.body);
+      await record("settings", null, req.adminId);
+    });
+    notify("menu");
     res.json({ ok: true });
   }),
 );
@@ -385,8 +490,13 @@ if (
   const port = Number(process.env.PORT) || 3000;
   const host =
     prod && process.env.BIND_HOST === "0.0.0.0" ? "0.0.0.0" : "127.0.0.1";
-  const ready = pg ? require("./pg-migrate").ready(db) : Promise.resolve();
+  const ready = pg
+    ? require("./pg-migrate").ready(db)
+    : process.env.QP_ISOLATED === "1"
+      ? auth.syncLocalAdmin()
+      : Promise.resolve();
   ready
+    .then(() => listen())
     .then(() =>
       app.listen(port, host, () =>
         console.log("Qaroqchi Pizza http://" + host + ":" + port),

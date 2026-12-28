@@ -1,4 +1,60 @@
-# Qaroqchi Pizza V2.3
+# Qaroqchi Pizza V2.6
+
+[Reliz va tekshiruvlar](RELEASE_NOTES.md) · [Keyingi ishlar](TODO.md) · [Server sozlamalari](DEPLOYMENT.md) · [PostgreSQL](NEON_MIGRATION.md)
+
+### Lokal ishga tushirish
+
+Node.js 24 yoki yangiroq, npm va Chrome kerak. Lokal `.env` fayliga `LOCAL_ADMIN_LOGIN` va kamida 12 belgili `LOCAL_ADMIN_PASSWORD` kiriting. Uni Gitga qo‘shmang.
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd run preview:local
+```
+
+[Menyu](http://127.0.0.1:3240/) · [Admin](http://127.0.0.1:3240/admin) · [Holat](http://127.0.0.1:3240/healthz). Preview `data/local-v25/menu.db` va soxta OTP bilan ishlaydi. Telegram va pulli SMS o‘chirilgan. Eski lokal ma’lumotlar saqlanadi.
+
+### Ish tartibi
+
+- Sozlamalarda ish vaqti, avtomatik jadval, tanaffus, qo‘lda to‘xtatish, telefonlar, manzil, bepul yetkazish, minimal summa va taxminiy daqiqalar boshqariladi. Jadval berilmaganida qo‘lda qabul qilish amal qiladi. Tun yarmidan o‘tadigan smena va bir xil boshlanish/tugash vaqti (24 soat) qo‘llanadi.
+- Admin panelida `Ovozni yoqish`, keyin `Ovozni sinash` tugmasini bosing. Yangi profil uchun 100%, uchta mahalliy WAV, ixtiyoriy `audio/new-order.mp3`, sukut va 0–100% daraja brauzer profilida saqlanadi. Qurilmaning joriy audio chiqishi ishlatiladi. `Buyurtmani qabul qilish` buyurtmani `accepted` holatiga o‘tkazadi. Boshqa yangi buyurtmalar qolsa bitta signal har 3 soniyada davom etadi.
+- Hisobotlarda sanani tanlab Excel faylini yuklab oling. Shaxsiy ma’lumotli fayllarni faqat vakolatli xodimlarga bering. Savdo buyurtma yakunlangan vaqtga bog‘langan. To‘lov tasdig‘i va foyda hisoblanmaydi.
+- Google uchun `GOOGLE_MAPS_BROWSER_KEY` va `GOOGLE_MAPS_MAP_ID` ishlatiladi. `GOOGLE_MAPS_DEMO_KEY` faqat development uchun. Kalit bo‘lmasa qo‘lda manzil kiriting. Google Geocoding uchun billing talab etildi.
+
+### Sinov
+
+`npm.cmd run lint` va `npm.cmd test` dan keyin `npm.cmd run` bilan `e2e`, `e2e:account`, `e2e:storefront`, `e2e:v26`, `e2e:recovery`, `e2e:resilience`, `e2e:latency` skriptlarini ishga tushiring. Lokal PostgreSQL va `test:relay` tartibi [migratsiya qo‘llanmasida](NEON_MIGRATION.md).
+
+---
+
+## Tarixiy qaydlar
+
+Quyida oldingi versiyalar saqlangan. V2.6 uchun yuqoridagi ko‘rsatmalar amal qiladi.
+
+# Qaroqchi Pizza V2.4
+
+## V2.5 lokal yangilanishi
+
+V2.5 faqat lokal preview uchun tayyorlangan. `npm.cmd run preview:local` `.env` dan `LOCAL_ADMIN_LOGIN`, `LOCAL_ADMIN_PASSWORD` va ixtiyoriy `GOOGLE_MAPS_DEMO_KEY` ni o‘qiydi. Baza majburan `data/local-v25/menu.db` SQLite fayliga yoziladi, `DATABASE_URL` esa preview ichida bo‘shatiladi. Production, Render, Netlify va Neon bu rejimdan foydalanmaydi.
+
+`.env` mavjud bo‘lmasa, avval `.env.example` dan nusxa oling. Admin paroli kamida 12 belgidan iborat bo‘lsin. Server qayta ishga tushganda muhit administratori xeshi xavfsiz yangilanadi va uning eski sessiyalari tugatiladi. Qiymatlar frontend bundle yoki logga chiqarilmaydi.
+
+V2.5 katalog kartalarida desktop uchun gorizontal o‘lcham tanlash, telefon uchun ixcham ikki ustunli kartalar va pastki tanlash oynasi mavjud. Admin menyusida `Menyuda ko‘rsatish`, rasm previewsi, o‘lcham/narx satrlari va yangi buyurtmalar uchun tezkor `+ Taom qo‘shish` oqimi mavjud. Google Maps kaliti bo‘lsa xarita kech yuklanadi va Places autocomplete ishlaydi. Kalit bo‘lmasa qo‘lda manzil kiritish fallbacki ishlaydi.
+
+Ishga tushirish
+
+```powershell
+npm.cmd run build
+npm.cmd run preview:local
+```
+
+Manzillar `http://127.0.0.1:3240/`, `http://127.0.0.1:3240/admin` va `http://127.0.0.1:3240/healthz`.
+
+## Ajratilgan lokal preview
+
+`npm.cmd run preview:local` orqali [menyu](http://127.0.0.1:3240/) va [admin panelini](http://127.0.0.1:3240/admin) oching. Bu rejim `.env` ni o‘qimaydi, SQLite bazasini `data/local-v24/` ichida saqlaydi, SMS va manzil qidiruvini mahalliy sinov javoblari bilan ishlatadi. Faqat sun’iy ma’lumotlar kiriting. [Lokal administrator, geokoder va tekshiruvlar](HANDOFF.md).
+
+## V2.3 konfiguratsiyasi va avvalgi ish tartibi
 
 [Reliz qaydlari](RELEASE_NOTES.md) · [Render uchun tayyorgarlik](DEPLOYMENT.md) · [SQLite → Neon tahlili](NEON_MIGRATION.md)
 
@@ -32,7 +88,7 @@ Neon Frankfurt bazasiga ko‘chirish bajarildi. [Migratsiya, zaxira va tiklash](
 
 ## Bildirishnomalar
 
-Har bir qurilmada panelni ochib **Ovozni yoqish** tugmasini bosing. Qo‘ng‘iroq belgisidan ovozni sinang. Brauzer sahifani yangilagach qayta ruxsat kerak bo‘lishi mumkin. Bir brauzer profilidagi oynalar Web Locks va umumiy xotira orqali kelishadi. Har xil qurilmalar mustaqil signal beradi. Yangi buyurtmalar qolsa, eslatma taxminan 15 soniyada takrorlanadi. SSE qayta ulanadi, qo‘shimcha tekshiruv har 12 soniyada bajariladi. Brauzer yopiq, qurilma uyquda yoki ovoz tizimda o‘chirilgan bo‘lsa, signal eshitilmasligi mumkin.
+Har bir qurilmada panelni ochib **Ovozni yoqish** tugmasini bosing. Qo‘ng‘iroq belgisidan ovozni sinang. Brauzer sahifani yangilagach qayta ruxsat kerak bo‘lishi mumkin. Bir brauzer profilidagi oynalar Web Locks va umumiy xotira orqali kelishadi. Har xil qurilmalar mustaqil signal beradi. Yangi buyurtmalar qolsa, eslatma taxminan 3 soniyada takrorlanadi. SSE qayta ulanadi, aloqa uzilganda qo‘shimcha tekshiruv har 12 soniyada bajariladi. Brauzer yopiq, qurilma uyquda yoki ovoz tizimda o‘chirilgan bo‘lsa, signal eshitilmasligi mumkin.
 
 Asl MP3 mavjud bo‘lganda uni `audio/new-order.mp3` yoki `public/audio/new-order.mp3` ga qo‘ying. Fayl topilmasa yoki o‘qilmasa Web Audio orqali ikki tovush ishlaydi.
 

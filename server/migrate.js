@@ -97,6 +97,12 @@ module.exports = function migrate() {
     db.exec(
       "CREATE INDEX IF NOT EXISTS account_orders ON orders(customer_id,id)",
     );
+    db.exec(
+      require("node:fs").readFileSync(
+        require("node:path").join(__dirname, "migrations/002.sql"),
+        "utf8",
+      ),
+    );
     const promoColumns = [
       ["max_discount", "INTEGER NOT NULL DEFAULT 0"],
       ["starts_at", "TEXT"],

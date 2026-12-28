@@ -1,4 +1,73 @@
-# Qaroqchi Pizza · V2.3
+# V2.6 · Topshirish
+
+`release/qaroqchi-pizza-v2` tarmog‘i. Lokal ishga tushirish uchun [README](README.md) ga qarang. `public/shop.js` mijoz oqimini, `public/common.js` vaqt, SSE va dialoglarni, `admin/panel.js` tahrirlashni, `admin/operations.js` ro‘yxatlar va tahlilni, `admin/sound.js` ovoz navbatini boshqaradi. `server/services/events.js` hodisalarni tarqatadi. `reports.js` davr, diagramma va XLSX hisoblaydi.
+
+Buyurtmaning `new` holati tasdiqlanmagan xabardir. Qabul, mijoz bekor qilishi yoki rad etish uni navbatdan oladi. Web Locks bitta profildagi faol oynaga signalni boshqarishni beradi. Mustaqil qurilmalar o‘z ovoz sozlamalariga ega. Uyqudagi telefon yoki yopiq brauzerda ovoz kafolatlanmaydi.
+
+`qa/v26/` lokal tasvirlar va o‘lchovlarni saqlaydi. Ular Gitga qo‘shilmaydi. `npm.cmd run build` lokal signallarni ham qayta yaratadi. [Sinovlar](RELEASE_NOTES.md) va [tashqi ishlar](TODO.md)ni tekshiring.
+
+---
+
+## Tarixiy qaydlar
+
+Quyida oldingi versiyalar saqlangan. V2.6 uchun yuqoridagi ko‘rsatmalar amal qiladi.
+
+# Qaroqchi Pizza · V2.4
+
+## V2.5 · 2026-12-28 lokal davomiy versiya
+
+- Preview administrator qiymatlari mavjud loyiha `.env` faylidan o‘qiladi. `LOCAL_ADMIN_LOGIN`, `LOCAL_ADMIN_PASSWORD` va `GOOGLE_MAPS_DEMO_KEY` nomlari ishlatiladi. Maxfiy qiymatlar hech qachon logga yoki frontend bundle’ga yozilmaydi.
+- Izolyatsiyalangan preview `data/local-v25/menu.db` va `data/local-v25/images/` dan foydalanadi. `DATABASE_URL` preview boshlanishida bo‘shatiladi, shuning uchun Neon’ga ulanmaydi.
+- Mijoz kartalari desktopda gorizontal o‘lcham qatori va tanlangan narxni, telefonda ikki ustunli ixcham kartani ko‘rsatadi. To‘liq o‘lcham tanlash mavjud product bottom sheet ichida qoladi.
+- `GOOGLE_MAPS_DEMO_KEY` berilsa Google Maps JavaScript API va Places autocomplete kech yuklanadi. Kalit yo‘q, xato yoki quota holatida qo‘lda manzil kiritish ishlaydi. GPS kechikkan javob bilan qo‘lda kiritilgan manzilni almashtirmaydi.
+- Admin panelda mobil bottom navigation Buyurtmalar, Menyu va Sozlamalar ko‘rinishiga moslashtirildi. Mahsulot formasi ko‘rinish toggle’i, rasm previewsi va dinamik variant narxlarini saqlaydi.
+
+Takroriy lokal buyruqlar
+
+```powershell
+npm.cmd run build
+npm.cmd run lint
+npm.cmd test
+npm.cmd run e2e:storefront
+npm.cmd run e2e
+npm.cmd run e2e:account
+npm.cmd run preview:local
+```
+
+V2.5 screenshotlari `qa/v25/` ichida. Bu papka Git ignore qoidasi bilan kuzatilmaydi.
+
+## 2026-12-28 · Ajratilgan lokal versiya
+
+Faol mijoz interfeysi Express orqali `public/index.html`, `shop.js`, `shop.css`, `common.js` va `maps.js` dan ochiladi. Ildizdagi `index.html` dizayn namunasi sifatida saqlandi. Asl ranglar, logotip, ikki qatorli brend, fotografik banner va och footer tiklandi. Asl hero tashqi rasmga tayangan. Mahalliy birinchi slaydda `banner.webp`, qolganlarida mavjud taom rasmlari ishlatiladi. Boshqaruv panelidagi bannerlar ustuvor.
+
+### Xavfsiz ishga tushirish
+
+Loyiha ichida Node 24+ bilan `npm.cmd run preview:local` ishlating. [Menyu](http://127.0.0.1:3240/), [admin](http://127.0.0.1:3240/admin) va [holat](http://127.0.0.1:3240/healthz) faqat shu kompyuterda ishlaydi. 3240 band bo‘lsa, avval aynan shu preview ishlayotganini tekshiring. Eski 3000 portidagi serverga tegmang.
+
+- `--mock --isolated` rejimi `.env` ni o‘qimaydi. SQLite fayli, sessiya kaliti va yuklamalar Git hisobga olmaydigan `data/local-v24/` ichida. Baza qayta ishga tushirilganda saqlanadi.
+- Faqat sinov ma’lumotlarini kiriting. SMS kodi ekranda ko‘rinadi, Telegram va jonli SMS o‘chiq. Sinov promokodi `PIZZA20`. Tashqi aloqa va yo‘nalish havolalari saqlangan. Lokal QA ularni ochmaydi.
+- Doimiy preview uchun tayyor parol yo‘q. Shaxsiy lokal kirish kerak bo‘lsa, `npm.cmd run admin -- --preview --mock --isolated` orqali login va parolni terminalda kiriting. Sinovlar alohida, vaqtinchalik administrator bilan ishlaydi.
+- Ushbu bosqichda eski ishga tushirish, jonli SMS, migratsiya va hosting yo‘riqnomalaridan foydalanmang.
+
+### Katalog va buyurtma
+
+Kartochka, batafsil oyna va savat bir xil katalog o‘lchami ID sini ishlatadi. O‘lcham o‘zgarsa yangi variant uchun miqdor chiqadi. Aksiya birinchi mahsulot qatoridan keyin ko‘rinadi. Bitta variantga 50 dona chegarasi saqlanadi. Server narx, aksiya, jami va takroriy yuborish kalitini tekshiradi. Narxi yo‘q ikkita ichimlik bo‘yicha V2.3 server filtri saqlandi. Boshqa ochiq narxsiz mahsulotlar uchun telefon orqali so‘rash mavjud.
+
+### Manzil xizmatlari
+
+`POST /api/places` uch amalni qabul qiladi. `suggest` va `forward` uchun `q` matni, `reverse` uchun `coords` massivida avval uzunlik, keyin kenglik yuboriladi. Brauzer 300 ms kutadi, oldingi so‘rovni bekor qiladi. Qo‘lda yozilgan manzilni teskari qidiruv almashtirmaydi.
+
+- Lokal rejimda «Sinov» yoki «Namuna» deb qidiring. Nuqtalar, yo‘l chizmasi va natijalar shartli. Ularni yetkazishda ishlatmang. Haqiqiy ko‘chalar va xarita plitalari sinovda yuklanmaydi.
+- Jonli qidiruv uchun avtomatik takliflarga ruxsat beruvchi, operator boshqaradigan Photon-mos HTTPS xizmat kerak. Server tomonida `GEOCODER_URL` asosiy manzilini va talab qilinsa `GEOCODER_TOKEN` Bearer sirini saqlash ko‘zda tutilgan. Adapter faqat production rejimida sozlangan xizmatga `/api` va `/reverse` so‘rovlarini yuboradi. Natija GeoJSON Point bo‘lishi kerak. Qidiruv markazi restoran sozlamasidan olinadi. Tarif, qamrov, manba ko‘rsatish va mijoz manzillarini qayta ishlash shartlari xizmat tanlangach tekshiriladi. Hech qanday tashqi xizmat sozlanmadi.
+- Yandex brauzer SDK kaliti alohida va ruxsatli domen bilan cheklanishi kerak. OpenFreeMap va MapLibre plitalari qidiruvni ta’minlamaydi. Xizmat bo‘lmasa manzilni yozib buyurtma berish mumkin.
+
+### Sinovlarni takrorlash
+
+PowerShell ichida `$env:QP_TEST_PG='0'` o‘rnating. So‘ng `npm.cmd run build`, `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run e2e`, `npm.cmd run e2e:account`, `npm.cmd run e2e:storefront`, `node test/resilience.js`, `node test/recovery.js` va `node test/verify-menu.js ../.cache/menu.html` ishlaydi. Oxirgi buyruq mavjud lokal HTML nusxasiga tayanadi.
+
+`qa/v24/index.html` lokal galereyada V2.3 va V2.4 holatlarini yonma-yon ko‘rsatadi. `qa/v24/before` va `qa/v24/after` ichida 18 tadan ekran bor. Eski versiyada qidiruv va to‘liq ekran bo‘lmagani sababli 11–12 rasmlar o‘sha paytdagi manzil oynasini ko‘rsatadi. `screens` ichida 13 o‘lcham saqlangan. `before.png` va `after.png` umumiy ko‘rinishlar. QA fayllari Gitga kirmaydi.
+
+## Oldingi bosqichlar
 
 ## V2.3 · Neon va Render Free
 

@@ -10,57 +10,164 @@ function owns(o, owner) {
     ? accountOwner(owner) === o.customer_id
     : o.owner === owner;
 }
-async function orders(owner) {
+const { record } = require("./activity");
+async function orders(owner, options = {}) {
   const account = accountOwner(owner);
   const query = account
     ? " WHERE customer_id=?"
     : owner
       ? " WHERE owner=? AND customer_id IS NULL"
       : "";
+  const args = owner ? [account || owner] : [];
+  const conditions = [];
+  const bind = (sql, ...values) => {
+    conditions.push(sql);
+    args.push(...values);
+  };
+  if (options.id) bind("o.id=?", int(options.id, 1));
+  if (options.customer) bind("o.customer_id=?", int(options.customer, 1));
+  if (options.feed)
+    bind(
+      "(o.status='new' OR o.id IN (SELECT id FROM orders ORDER BY id DESC LIMIT 36))",
+    );
+  if (options.window) {
+    const [begin, end] = options.window;
+    bind(
+      "((o.created_at>=? AND o.created_at<?) OR (o.status='done' AND o.updated_at>=? AND o.updated_at<?) OR o.id IN (SELECT order_id FROM order_reviews WHERE created_at>=? AND created_at<?))",
+      begin,
+      end,
+      begin,
+      end,
+      begin,
+      end,
+    );
+  }
+  if (options.from) bind("o.order_day>=?", str(options.from, 10));
+  if (options.to) bind("o.order_day<=?", str(options.to, 10));
+  if (options.from || options.to)
+    require("./reports").range({
+      period: "custom",
+      from: options.from || options.to,
+      to: options.to || options.from,
+    });
+  if (options.mode) {
+    check(["delivery", "pickup"].includes(options.mode));
+    bind("o.mode=?", options.mode);
+  }
+  if (options.status)
+    check(
+      [
+        "active",
+        "new",
+        "accepted",
+        "preparing",
+        "ready",
+        "delivering",
+        "done",
+        "cancelled",
+      ].includes(options.status),
+    );
+  if (options.status === "active") bind("o.status NOT IN ('done','cancelled')");
+  else if (options.status === "ready") bind("o.ready=1");
+  else if (options.status)
+    bind("o.status=? AND o.ready=0", str(options.status, 20));
+  if (options.q) {
+    const q = "%" + str(options.q, 90).toLowerCase() + "%";
+    bind(
+      "(lower(o.customer_name) LIKE ? OR o.phone LIKE ? OR o.order_number LIKE ? OR lower(o.address) LIKE ? OR EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=o.id AND lower(i.product_name) LIKE ?))",
+      q,
+      q.replace(/ /g, ""),
+      q,
+      q,
+      q,
+    );
+  }
+  const where = conditions.length
+    ? (query ? " AND " : " WHERE ") + conditions.join(" AND ")
+    : "";
+  const paging = options.page ? " LIMIT 21 OFFSET ?" : "";
+  if (paging) args.push((int(options.page, 1, 1000000) - 1) * 20);
   const children = pg
-    ? `, (SELECT json_agg(json_build_object('product_name',product_name,'size_label',size_label,'unit_price',unit_price,'qty',qty,'line_total',line_total) ORDER BY i.id) FROM order_items i WHERE i.order_id=o.id) AS items,
+    ? `, (SELECT json_agg(json_build_object('product_id',i.product_id,'product_name',product_name,'size_label',size_label,'unit_price',unit_price,'qty',qty,'line_total',line_total) ORDER BY i.id) FROM order_items i WHERE i.order_id=o.id) AS items,
  (SELECT json_build_object('rating',rating,'comment',comment,'created_at',r.created_at) FROM order_reviews r WHERE r.order_id=o.id) AS review`
+    : "";
+  const selected = options.analytics
+    ? "id,created_at,updated_at,mode,status,ready,total,customer_id"
     : "";
   const rows = await db
     .prepare(
-      "SELECT id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code" +
+      "SELECT " +
+        (selected ||
+          "id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code") +
         children +
         " FROM orders o" +
         query +
-        " ORDER BY id DESC",
+        where +
+        " ORDER BY id DESC" +
+        paging,
     )
-    .all(...(owner ? [account || owner] : []));
+    .all(...args);
   for (const o of rows)
     if (o.ready && o.status === "preparing") o.status = "ready";
-  if (pg || !rows.length) return rows;
+  if (!rows.length) return rows;
   const ids = rows.map((r) => r.id);
-  const marks = ids.map(() => "?").join(",");
-  const items = await db
-    .prepare(
-      "SELECT order_id,product_name,size_label,unit_price,qty,line_total FROM order_items WHERE order_id IN (" +
-        marks +
-        ") ORDER BY id",
-    )
-    .all(...ids);
-  const review = await db
-    .prepare(
-      "SELECT order_id,rating,comment,created_at FROM order_reviews WHERE order_id IN (" +
-        marks +
-        ")",
-    )
-    .all(...ids);
-  for (const o of rows) {
-    const detail = review.find((r) => r.order_id === o.id);
-    o.review = detail
-      ? {
-          rating: detail.rating,
-          comment: detail.comment,
-          created_at: detail.created_at,
-        }
-      : null;
-    o.items = items
-      .filter((r) => r.order_id === o.id)
-      .map(({ order_id, ...rest }) => rest);
+  // IDs are integers from the database. Use a bound JSON array for long report windows.
+  const marks = pg
+    ? "SELECT unnest(?::int[])"
+    : "SELECT value FROM json_each(?)";
+  const bound = pg ? ids : JSON.stringify(ids);
+  if (!pg) {
+    const items = await db
+      .prepare(
+        "SELECT order_id,product_id,product_name,size_label,unit_price,qty,line_total FROM order_items WHERE order_id IN (" +
+          marks +
+          ") ORDER BY id",
+      )
+      .all(bound);
+    const review = await db
+      .prepare(
+        "SELECT order_id,rating,comment,created_at FROM order_reviews WHERE order_id IN (" +
+          marks +
+          ")",
+      )
+      .all(bound);
+    const reviews = new Map(review.map((r) => [r.order_id, r]));
+    const grouped = Map.groupBy(items, (r) => r.order_id);
+    for (const o of rows) {
+      const detail = reviews.get(o.id);
+      o.review = detail
+        ? {
+            rating: detail.rating,
+            comment: detail.comment,
+            created_at: detail.created_at,
+          }
+        : null;
+      o.items = (grouped.get(o.id) || []).map(({ order_id, ...rest }) => rest);
+    }
+  }
+  if (!owner) {
+    const predicate = options.window
+      ? "action='order.new'"
+      : "action LIKE 'order.%' ORDER BY at";
+    const events = await db
+      .prepare(
+        "SELECT subject,action,at,details FROM activity WHERE subject IN (" +
+          marks +
+          ") AND " +
+          predicate,
+      )
+      .all(bound);
+    const index = new Map(rows.map((o) => [o.id, o]));
+    for (const event of events) {
+      const o = index.get(event.subject);
+      o.timeline ??= {};
+      o.timeline[event.action.slice(6)] = event.at;
+      if (event.action === "order.new") {
+        const saved = JSON.parse(event.details);
+        for (const [i, item] of o.items.entries())
+          Object.assign(item, saved[i]);
+      }
+    }
   }
   return rows;
 }
@@ -174,9 +281,15 @@ async function create(owner, b, reqCustomerId = null) {
       !delivery || free || (r.free && subtotal - discount >= r.free)
         ? 0
         : r.fee;
+    check(
+      subtotal >= r.minimum,
+      "Minimal buyurtma " + r.minimum + " so‘m",
+      409,
+    );
     const total = subtotal - discount + fee;
     check(total === b.total, "Summa o‘zgardi. Qayta tekshiring", 409);
-    const day = local().day,
+    const now = nowIso(),
+      day = local(Date.parse(now)).day,
       seq = (
         await db
           .prepare(
@@ -184,8 +297,7 @@ async function create(owner, b, reqCustomerId = null) {
           )
           .get(day)
       ).n;
-    const number = day.replaceAll("-", "") + "-" + String(seq).padStart(3, "0"),
-      now = nowIso();
+    const number = day.replaceAll("-", "") + "-" + String(seq).padStart(3, "0");
     const id = (
       await db
         .prepare(
@@ -243,10 +355,20 @@ async function create(owner, b, reqCustomerId = null) {
           now,
           code,
         );
+    await record(
+      "order.new",
+      id,
+      null,
+      lines.map(([pid]) => {
+        const p = products.find((p) => p.id === pid);
+        return { category: p.category, image: p.image };
+      }),
+      now,
+    );
     return { id };
   });
 }
-async function transition(id, { status, reason }, owner) {
+async function transition(id, { status, reason }, owner, adminId) {
   return await tx(async () => {
     const o = await db
       .prepare("SELECT * FROM orders WHERE id=?")
@@ -282,6 +404,7 @@ async function transition(id, { status, reason }, owner) {
         nowIso(),
         id,
       );
+    await record("order." + status, id, adminId);
     return o.customer_id ? "customer:" + o.customer_id : o.owner;
   });
 }

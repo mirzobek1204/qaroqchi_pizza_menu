@@ -3,22 +3,27 @@ const { Pool, types } = require("pg");
 const { AsyncLocalStorage } = require("node:async_hooks");
 
 const tables =
-  "settings categories products product_sizes promo_codes admins customers customer_sessions customer_otps customer_addresses customer_favorites sessions orders order_items promo_redemptions order_reviews sms_reservations media".split(
+  "settings categories products product_sizes promo_codes admins customers customer_sessions customer_otps customer_addresses customer_favorites sessions orders order_items promo_redemptions order_reviews sms_reservations media activity".split(
     " ",
   );
 const refs = new RegExp(
   "\\b(FROM|JOIN|UPDATE|INTO)\\s+(" + tables.join("|") + ")\\b",
   "gi",
 );
-function connection() {
-  const url = URL.parse(process.env.DATABASE_URL);
+function connection(value = process.env.DATABASE_URL) {
+  const url = URL.parse(value);
   if (!url || !["postgres:", "postgresql:"].includes(url.protocol))
     throw Error("Invalid database configuration");
   // Do not let URL SSL parameters override certificate verification.
   url.search = "";
   return {
     connectionString: url.href,
-    ssl: { rejectUnauthorized: true },
+    ssl:
+      process.env.NODE_ENV === "test" &&
+      process.env.QP_TEST_PG === "1" &&
+      url.hostname === "127.0.0.1"
+        ? false
+        : { rejectUnauthorized: true },
     enableChannelBinding: true,
     max: 6,
     idleTimeoutMillis: 20000,
@@ -102,4 +107,4 @@ function open(schema = process.env.PG_SCHEMA || "qaroqchi") {
   const db = { schema, prepare, query, tx, batch, close: () => pool.end() };
   return { db, tx };
 }
-module.exports = { open, tables };
+module.exports = { open, tables, connection };

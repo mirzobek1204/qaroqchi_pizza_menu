@@ -1,9 +1,10 @@
 const fs = require("node:fs");
 const sharp = require("sharp");
 async function build() {
+  require("./alarms")();
   const dest = "public/assets/";
   const names =
-    "map-pin search heart shopping-bag user-round users chevron-down chevron-right chevron-left plus minus x trash-2 arrow-right phone clock-3 bike store navigation circle-check check clipboard-list layout-grid pizza settings bell bell-ring volume-2 volume-x log-out chart-no-axes-column tag pen-line pause play archive rotate-ccw star crown flame package-check banknote timer truck circle-x receipt-text badge-percent sliders-horizontal cooking-pot compass utensils menu refresh-cw upload lock-keyhole copy map send camera arrow-up chef-hat badge-check qr-code".split(
+    "map-pin search heart shopping-bag user-round users chevron-down chevron-right chevron-left plus minus x trash-2 arrow-right phone clock-3 bike store navigation circle-check check clipboard-list layout-grid pizza settings bell bell-ring volume-2 volume-x log-out chart-no-axes-column tag pen-line eye eye-off archive rotate-ccw star crown flame package-check banknote timer truck circle-x receipt-text badge-percent sliders-horizontal cooking-pot compass utensils menu refresh-cw upload lock-keyhole copy map send camera arrow-up chef-hat badge-check qr-code maximize minimize locate-fixed panel-left printer download".split(
       " ",
     );
   const symbols = names.map(
@@ -44,6 +45,24 @@ async function build() {
     .resize(220)
     .webp({ quality: 95 })
     .toFile(dest + "logo.webp");
+  for (const size of [192, 512]) {
+    const inset = Math.round(size * 0.16);
+    await sharp(dest + "logo-1.png")
+      .resize(size - 2 * inset, size - 2 * inset, {
+        fit: "contain",
+        background: "#fffaf5",
+      })
+      .extend({
+        left: inset,
+        right: inset,
+        top: inset,
+        bottom: inset,
+        background: "#fffaf5",
+      })
+      .flatten({ background: "#fffaf5" })
+      .png()
+      .toFile(dest + "icon-" + size + ".png");
+  }
   for (const p of require("./menu.json"))
     await sharp("public" + p.imagePath).metadata();
   await sharp(dest + "banner.webp").metadata();
