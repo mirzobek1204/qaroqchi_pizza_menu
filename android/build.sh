@@ -11,7 +11,7 @@ cp public/assets/icon-192.png "$out/res/mipmap-nodpi/logo.png"
 "$BUILD_TOOLS/aapt2" compile --dir "$out/res" -o "$out/res.zip"
 mkdir -p "$out/assets/shop/assets"
 cp public/{index.html,shop.css,base.css,shop.js,common.js,maps.js} "$out/assets/shop/"
-cp -R public/assets/{banner.webp,food,logo.webp,icons.svg,*.woff2,*.txt} "$out/assets/shop/assets/"
+cp -R public/assets/{banner.webp,food,small,leaflet.js,leaflet.css,logo.webp,icons.svg,*.woff2,*.txt} "$out/assets/shop/assets/"
 sed -i '/src="\/pwa.js"/d; /rel="manifest"/d' "$out/assets/shop/index.html"
 "$BUILD_TOOLS/aapt2" link -A "$out/assets" --manifest android/AndroidManifest.xml -I "$ANDROID_JAR" -o "$out/unsigned.apk" "$out/res.zip"
 if [ -n "${ECJ:-}" ]; then
@@ -22,7 +22,7 @@ fi
 "$BUILD_TOOLS/d8" --min-api 24 --lib "$ANDROID_JAR" --output "$out" "$out"/classes/com/qaroqchipizza/app/*.class
 (cd "$out" && zip -q unsigned.apk classes.dex)
 "$BUILD_TOOLS/zipalign" -f 4 "$out/unsigned.apk" "$out/aligned.apk"
-apk="${APK_OUTPUT:-Qaroqchi-Pizza-v1.0.0.apk}"
+apk="${APK_OUTPUT:-Qaroqchi-Pizza-v1.0.1.apk}"
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASS_FILE" --ks-key-alias qaroqchi --v4-signing-enabled false --out "$apk" "$out/aligned.apk"
 "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk"
 "$BUILD_TOOLS/aapt" dump badging "$apk" | head -12 || true

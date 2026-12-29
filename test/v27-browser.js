@@ -17,6 +17,11 @@ async function verify() {
     await ctx.route(/^https:/, (r) => r.abort());
     const errors = [];
     ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
+    await ctx.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
     const a = await ctx.newPage();
     await a.goto(app.url + "/admin");
     await a.fill("#auth [name=username]", " " + app.credentials.username + " ");

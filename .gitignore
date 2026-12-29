@@ -68,3 +68,7 @@ orders*.json
 *.apk
 *.keystore
 *.idsig
+
+# npm run build outputs
+public/assets/leaflet.*
+public/assets/small/

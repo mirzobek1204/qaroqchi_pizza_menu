@@ -19,6 +19,11 @@ async function main() {
     await ctx.route(/^https:/, (r) => r.abort());
     const errors = [];
     ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
+    await ctx.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
     const shop = await ctx.newPage();
     await shop.goto(app.url);
     await shop.waitForSelector(".card");

@@ -53,6 +53,11 @@ async function run() {
         };
       });
     }
+    await customer.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
     const shop = await customer.newPage(),
       a = await admin.newPage();
     await shop.goto(url);

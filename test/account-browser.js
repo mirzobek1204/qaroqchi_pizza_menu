@@ -49,6 +49,16 @@ async function main() {
         });
       });
     }
+    await ctx.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
+    await staff.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
     const a = await staff.newPage(),
       s = await ctx.newPage();
     await staff.request.post(url + "/api/admin/login", { data: credentials });
@@ -167,7 +177,7 @@ async function main() {
     await s.waitForSelector("#checkout");
     await fits(s);
     assert.equal(await s.locator(".line").count(), 1);
-    assert.equal(await s.inputValue("[name=name]"), "Sinovbek");
+    assert.match(await s.innerText(".recipient"), /Sinovbek/);
     await click(s, "address:1");
     await s.waitForSelector(
       '#checkout [name=address][value="Beruniy markazi"]',
@@ -336,47 +346,22 @@ async function main() {
     await s.waitForSelector("#customer-phone .primary:disabled");
     assert.equal(requests, 1);
     const f = await staff.newPage();
-    await f.addInitScript(() => {
-      window.maplibregl = {
-        Map: class {
-          constructor(o) {
-            window.mapOptions = o;
-          }
-          once(name, cb) {
-            if (name === "load") queueMicrotask(cb);
-          }
-          on(name, cb) {
-            window.pick = cb;
-          }
-          flyTo() {}
-          remove() {
-            window.removed = true;
-          }
-        },
-        Marker: class {
-          setLngLat() {
-            return this;
-          }
-          addTo() {
-            return this;
-          }
-          on() {}
-        },
-      };
-    });
+    await f.route("**/api/map-config", (r) =>
+      r.fulfill({ json: { search: false, offline: false } }),
+    );
+    await f.route("https://tile.openstreetmap.org/**", (r) =>
+      r.fulfill({ path: "public/assets/logo.webp" }),
+    );
     await f.goto(url);
     await click(f, "add:1");
     await click(f, "cart");
     await click(f, "map-location");
-    await f.waitForFunction(() => !!window.pick);
-    assert.equal(
-      await f.evaluate(() => mapOptions.style),
-      "https://tiles.openfreemap.org/styles/bright",
-    );
-    await f.evaluate(() => pick({ lngLat: { lat: 41.701, lng: 60.741 } }));
+    await f.waitForSelector(".street-plane .leaflet-tile-loaded");
+    await f.locator(".street-plane").click({ position: { x: 100, y: 144 } });
+    assert.match(await f.innerText("#pin-readout"), /41\./);
     await f.fill("[name=address]", "Beruniy ko‘chasi");
     await click(f, "confirm-location");
-    await f.waitForFunction(() => window.removed === true);
+    assert.equal(await f.locator(".street-plane").count(), 0);
     assert.ok(
       !(await f.evaluate(() => localStorage.getItem("qaroqchi-saved-address"))),
     );
@@ -393,7 +378,7 @@ async function main() {
     );
     assert.deepEqual(errors, []);
     console.log(
-      "PASS account, consent, favorites, preserved cart, GPS, Yandex drag, OpenFreeMap click, manual fallback, campaign, order, reviews, history, admin, QR and logout",
+      "PASS account, consent, favorites, preserved cart, GPS, Yandex drag, Leaflet click, manual fallback, campaign, order, reviews, history, admin, QR and logout",
     );
   } finally {
     await browser?.close();

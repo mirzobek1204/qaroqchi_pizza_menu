@@ -76,6 +76,7 @@ public final class Main extends Activity {
     v.setPadding(s.left,s.top,s.right,s.bottom);return WindowInsets.CONSUMED;
   });
   WebSettings w=web.getSettings();
+  w.setUserAgentString(w.getUserAgentString()+" QaroqchiPizza/1.0.1");
   w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setGeolocationEnabled(true);
   w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
@@ -118,13 +119,13 @@ public final class Main extends Activity {
   if(request==1&&geo!=null){geo.invoke(origin,checkSelfPermission(COARSE)==0,false);geo=null;}
  }
  public void onBackPressed(){
-  web.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(!d)return false;d.close();return true})()",result->{
+  web.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(!d)return false;if(d.classList.contains('expanded'))d.querySelector('[data-act=expand-map]').click();else if(d.querySelector('[data-act=location-back]'))d.querySelector('[data-act=location-back]').click();else d.close();return true})()",result->{
    if(!"true".equals(result)){if(web.canGoBack())web.goBack();else finish();}
   });
  }
  protected void onResume(){
   super.onResume();resumed=true;ui.post(checkOrders);
-  if(!installing&&System.currentTimeMillis()-lastCheck>300000){lastCheck=System.currentTimeMillis();io.execute(this::checkUpdate);}
+  if(!installing&&System.currentTimeMillis()-lastCheck>300000){lastCheck=System.currentTimeMillis();ui.postDelayed(()->{if(resumed&&!isDestroyed())io.execute(this::checkUpdate);else lastCheck=0;},3000);}
  }
  protected void onPause(){resumed=false;ui.removeCallbacks(checkOrders);android.webkit.CookieManager.getInstance().flush();super.onPause();}
  protected void onDestroy(){io.shutdownNow();web.destroy();super.onDestroy();}

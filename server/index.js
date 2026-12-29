@@ -38,7 +38,6 @@ app.use(
           "'self'",
           "https://api-maps.yandex.ru",
           yandexAssets,
-          "https://unpkg.com",
           "https://maps.googleapis.com",
           "https://maps.gstatic.com",
         ],
@@ -46,7 +45,6 @@ app.use(
           "'self'",
           "'unsafe-inline'",
           yandexAssets,
-          "https://unpkg.com",
           "https://maps.googleapis.com",
           "https://maps.gstatic.com",
           "https://*.googleapis.com",
@@ -57,12 +55,11 @@ app.use(
           "https://*.yandex.ru",
           "https://*.yandex.com",
           "https://*.yandex.net",
-          "https://tiles.openfreemap.org",
+          "https://tile.openstreetmap.org",
           "https://maps.googleapis.com",
           "https://*.googleapis.com",
           "https://*.gstatic.com",
           "https://*.google.com",
-          "https://unpkg.com",
         ],
         "img-src": [
           "'self'",
@@ -76,7 +73,7 @@ app.use(
           "https://*.yandex.ru",
           "https://*.yandex.com",
           "https://*.yandex.net",
-          "https://tiles.openfreemap.org",
+          "https://tile.openstreetmap.org",
         ],
         "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
         "frame-src": ["'self'", "https://www.google.com"],
@@ -140,11 +137,51 @@ app.use((req, res, next) =>
     ? compress(req, res, next)
     : next(),
 );
+// Seed the very first paint with the public menu only. Never delay the shell on Neon.
+const storefront = require("node:fs").readFileSync(
+  path.resolve(__dirname, "../public/index.html"),
+  "utf8",
+);
+let preview = "";
+let expires = 0;
+function rememberMenu(data) {
+  const at = Date.now();
+  preview = JSON.stringify({ at, data }).replaceAll("<", "\\u003c");
+  expires = at + 60000;
+}
+app.get("/", (req, res) => {
+  const seed = Date.now() < expires ? preview : "";
+  res
+    .set("Cache-Control", "no-cache")
+    .type("html")
+    .send(
+      seed
+        ? storefront.replace(
+            "<!--qp-preview-->",
+            () =>
+              '<script type="application/json" id="qp-preview">' +
+              seed +
+              "</script>",
+          )
+        : storefront,
+    );
+});
+app.locals.rememberMenu = rememberMenu;
 app.get("/admin", (req, res) =>
   res.sendFile(path.resolve(__dirname, "../admin/index.html")),
 );
 app.use("/admin", express.static(path.resolve(__dirname, "../admin")));
-app.use(express.static(path.resolve(__dirname, "../public")));
+app.use(
+  express.static(path.resolve(__dirname, "../public"), {
+    setHeaders(res, file) {
+      if (/\.(woff2|webp|svg)$/.test(file) || /leaflet\.(js|css)$/.test(file))
+        res.setHeader(
+          "Cache-Control",
+          "public, max-age=86400, stale-while-revalidate=604800",
+        );
+    },
+  }),
+);
 const limit = (n, ms = 60000) =>
   rateLimit({
     limit: n,
@@ -513,7 +550,13 @@ if (
       ? auth.syncLocalAdmin()
       : Promise.resolve();
   ready
-    .then(() => listen())
+    .then(() => {
+      void require("./services/menu")
+        .buildMenu()
+        .then(rememberMenu)
+        .catch(() => {});
+      return listen();
+    })
     .then(() =>
       app.listen(port, host, () =>
         console.log("Qaroqchi Pizza http://" + host + ":" + port),
