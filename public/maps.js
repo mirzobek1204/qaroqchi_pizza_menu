@@ -11,12 +11,15 @@
     });
   let sdkPromise;
   let googlePromise;
-  let mapLibrePromise;
+  let leafletPromise;
 
   function config() {
     return (configPromise ||= fetch("/api/map-config", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("map-config"))))
-      .catch(() => ({ search: false, offline: true })));
+      .catch(() => {
+        configPromise = null;
+        return { search: false };
+      }));
   }
 
   function loadSdk() {
@@ -136,10 +139,12 @@
       listener?.remove();
       if (marker) marker.map = null;
       gpsMarker?.setMap(null);
+      if (map) window.google?.maps?.event.clearInstanceListeners?.(map);
       map?.unbindAll();
     }
     function failed() {
       destroy();
+      if (options.alive() && options.onFailure) return options.onFailure();
       if (options.alive())
         fallback(
           container,
@@ -147,55 +152,61 @@
         );
     }
     try {
-      const maps = await timeout(loadGoogle(), 9000);
-      const { AdvancedMarkerElement } = await timeout(
-        maps.importLibrary("marker"),
-        7000,
-      );
+      const maps = await timeout(loadGoogle(), 4500);
+      const { AdvancedMarkerElement } = options.editable
+        ? {}
+        : await timeout(maps.importLibrary("marker"), 7000);
       const cfg = await config();
       if (!options.alive()) return empty();
       container.replaceChildren();
       window.addEventListener("qp-google-denied", failed);
       map = new maps.Map(container, {
-        mapId: cfg.googleMapId || "DEMO_MAP_ID",
+        mapId: cfg.googleMapId || undefined,
         renderingType: maps.RenderingType.RASTER,
         cameraControl: false,
         center: { lat: options.coords[1], lng: options.coords[0] },
         zoom: options.zoom || 15,
         mapTypeControl: !!options.editable,
+        mapTypeControlOptions: {
+          mapTypeIds: ["roadmap", "satellite", "hybrid"],
+        },
         streetViewControl: false,
         fullscreenControl: false,
         zoomControl: !options.editable,
         clickableIcons: false,
         gestureHandling: options.editable ? "greedy" : "cooperative",
       });
-      watchdog = setTimeout(failed, 15000);
+      watchdog = setTimeout(failed, 7500);
       maps.event.addListenerOnce(map, "tilesloaded", () => {
         clearTimeout(watchdog);
         if (options.alive()) container.dataset.googleTiles = "ready";
       });
-      marker = new AdvancedMarkerElement({
-        map,
-        position: { lat: options.coords[1], lng: options.coords[0] },
-        gmpDraggable: options.editable,
-        title: options.restaurant ? "Qaroqchi Pizza" : "Yetkazish manzili",
-      });
-      const changed = () => {
-        const pos = marker.position;
-        if (pos)
-          options.onChange?.([
-            typeof pos.lng === "function" ? pos.lng() : pos.lng,
-            typeof pos.lat === "function" ? pos.lat() : pos.lat,
-          ]);
-      };
       if (options.editable) {
-        marker.addListener("dragend", changed);
-        listener = map.addListener("click", (event) => {
-          if (!event.latLng) return;
-          marker.position = event.latLng;
-          changed();
+        container.dataset.pin = "fixed";
+        let dragging = false;
+        map.addListener("dragstart", () => {
+          dragging = true;
+          options.onManual?.();
         });
-      }
+        map.addListener("idle", () => {
+          if (dragging) {
+            dragging = false;
+            const c = map.getCenter();
+            options.onChange([c.lng(), c.lat()]);
+          }
+        });
+        listener = map.addListener("click", ({ latLng }) => {
+          if (!latLng) return;
+          options.onManual?.();
+          map.setCenter(latLng);
+          options.onChange([latLng.lng(), latLng.lat()]);
+        });
+      } else
+        marker = new AdvancedMarkerElement({
+          map,
+          position: map.getCenter(),
+          title: options.restaurant ? "Qaroqchi Pizza" : "Yetkazish manzili",
+        });
       return {
         zoom(delta) {
           map.setZoom(Math.max(3, Math.min(20, map.getZoom() + delta)));
@@ -218,9 +229,10 @@
             });
           else gpsMarker.setCenter(pos);
         },
-        setCoordinates(next) {
-          marker.position = { lat: next[1], lng: next[0] };
-          map.panTo({ lat: next[1], lng: next[0] });
+        setCoordinates(next, z) {
+          if (z) map.setZoom(z);
+          if (marker) marker.position = { lat: next[1], lng: next[0] };
+          map.setCenter({ lat: next[1], lng: next[0] });
         },
         destroy,
       };
@@ -235,110 +247,160 @@
     container.innerHTML = `<div class="map-fallback"><span>🗺️</span><b>Xarita vaqtincha mavjud emas</b><small>${message || "Manzilni matn orqali kiriting yoki navigatsiyani oching."}</small></div>`;
   }
 
-  function loadMapLibre() {
-    if (window.maplibregl) return Promise.resolve(window.maplibregl);
-    return (mapLibrePromise ||= new Promise((resolve, reject) => {
-      const css = document.createElement("link");
+  function leaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    return (leafletPromise ||= new Promise((resolve, reject) => {
+      const css = document.createElement("link"),
+        script = document.createElement("script");
       css.rel = "stylesheet";
-      css.href = "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css";
-      document.head.append(css);
-      const script = document.createElement("script");
-      script.src = "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js";
-      script.async = true;
-      script.onload = () =>
-        window.maplibregl
-          ? resolve(window.maplibregl)
-          : reject(new Error("MapLibre unavailable"));
-      script.onerror = () => reject(new Error("MapLibre network error"));
-      document.head.append(script);
+      css.href = "/assets/leaflet/leaflet.css";
+      script.src = "/assets/leaflet/leaflet.js";
+      script.onload = () => resolve(window.L);
+      script.onerror = () => {
+        leafletPromise = null;
+        reject(Error("Leaflet"));
+      };
+      document.head.append(css, script);
     }));
   }
-  async function openFreeMapFallback(container, options) {
-    let map;
+  async function openStreet(container, options) {
+    let map, observer;
     try {
-      const cfg = await config();
+      if (options.simulation) return demoMap(container, options);
+      if (options.offline) throw Error();
+      const L = await timeout(leaflet(), 4000);
       if (!options.alive()) return empty();
-      if (!window.maplibregl && (cfg.simulation || cfg.offline)) {
-        if (cfg.simulation && cfg.search) return demoMap(container, options);
-        throw Error();
-      }
-      const lib = await timeout(loadMapLibre(), 5500);
-      if (!options.alive()) return empty();
-      const coords = options.coords;
       container.replaceChildren();
-      map = new lib.Map({
-        container,
-        style: "https://tiles.openfreemap.org/styles/bright",
-        center: coords,
-        zoom: options.zoom || 14,
-        attributionControl: true,
-        locale: {
-          "AttributionControl.ToggleAttribution": "Xarita manbalari",
-          "Map.Title": "Xarita",
+      map = L.map(container, {
+        zoomControl: !options.editable,
+        attributionControl: false,
+        maxZoom: 21,
+        minZoom: 3,
+        zoomSnap: 1,
+        zoomAnimation: false,
+        keyboard: true,
+        scrollWheelZoom: options.editable,
+      }).setView([options.coords[1], options.coords[0]], options.zoom || 16);
+      L.control.attribution({ prefix: false }).addTo(map);
+      const tiles = L.tileLayer(
+        "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+          maxNativeZoom: 19,
+          maxZoom: 21,
+          keepBuffer: 1,
+          updateWhenIdle: true,
+          referrerPolicy: "strict-origin-when-cross-origin",
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
         },
-      });
-      const marker = new lib.Marker({
-        draggable: options.editable,
-        element: markerElement(options.kind),
-        anchor: "bottom",
-      })
-        .setLngLat(coords)
-        .addTo(map);
-      const set = (next) => {
-        marker.setLngLat(next);
-        options.onChange?.(next);
-      };
-      if (options.editable) {
-        marker.on("dragend", () => {
-          const { lng, lat } = marker.getLngLat();
-          set([lng, lat]);
-        });
-        map.on("click", ({ lngLat }) => set([lngLat.lng, lngLat.lat]));
-      }
-      await timeout(
-        new Promise((resolve, reject) => {
-          map.once("load", resolve);
-          map.once("error", reject);
-        }),
-        8500,
       );
+      const warning = document.createElement("small");
+      warning.className = "tile-error";
+      warning.hidden = true;
+      warning.textContent =
+        "Xarita yuklanmadi. GPS orqali tanlang yoki manzilni yozing.";
+      container.append(warning);
+      let loaded = false;
+      tiles
+        .on("loading", () => {
+          loaded = false;
+        })
+        .on("tileload", () => {
+          loaded = true;
+          warning.hidden = true;
+        })
+        .on("load", () => (warning.hidden = loaded))
+        .addTo(map);
       let gps;
+      const move = (p, z) =>
+        map.setView([p[1], p[0]], z ?? map.getZoom(), { animate: false });
+      if (options.editable) {
+        const choose = (p) => {
+          const point = p.wrap();
+          options.onChange([point.lng, point.lat]);
+        };
+        let dragging = false;
+        map.on("dragstart", () => {
+          dragging = true;
+          options.onManual?.();
+        });
+        map.on("moveend", () => {
+          if (dragging) {
+            dragging = false;
+            choose(map.getCenter());
+          }
+        });
+        map.on("click", (e) => {
+          options.onManual?.();
+          move([e.latlng.lng, e.latlng.lat]);
+          choose(e.latlng);
+        });
+        let mapStart = map.getCenter();
+        map.on("zoomstart", () => {
+          mapStart = map.getCenter();
+          if (!programmatic) options.onManual?.();
+        });
+        map.on("zoomend", () => {
+          if (
+            !programmatic &&
+            !dragging &&
+            !map.getCenter().equals(mapStart, 1e-6)
+          )
+            choose(map.getCenter());
+        });
+        container.dataset.pin = "fixed";
+      } else
+        L.circleMarker(map.getCenter(), {
+          radius: 9,
+          color: "white",
+          fillColor: "#df2929",
+          fillOpacity: 1,
+        }).addTo(map);
+      let programmatic = false;
+      observer = new ResizeObserver(() =>
+        map.invalidateSize({ pan: true, animate: false }),
+      );
+      observer.observe(container);
       return {
-        map,
         zoom(delta) {
-          map.zoomTo(map.getZoom() + delta, { duration: 0 });
+          programmatic = true;
+          map.setZoom(map.getZoom() + delta);
+          programmatic = false;
         },
         resize() {
-          map.resize();
+          map.invalidateSize();
         },
-        locate(coords) {
+        locate([lng, lat]) {
           if (!gps)
-            gps = new lib.Marker({ element: markerElement("gps") })
-              .setLngLat(coords)
-              .addTo(map);
-          else gps.setLngLat(coords);
+            gps = L.circleMarker([lat, lng], {
+              radius: 7,
+              color: "white",
+              weight: 3,
+              fillOpacity: 1,
+              fillColor: "#2776ef",
+              interactive: false,
+            }).addTo(map);
+          else gps.setLatLng([lat, lng]);
         },
-        setCoordinates(next) {
-          marker.setLngLat(next);
-          map.flyTo({
-            center: next,
-            duration: matchMedia("(prefers-reduced-motion:reduce)").matches
-              ? 0
-              : 300,
-          });
+        setCoordinates(next, z) {
+          programmatic = true;
+          move(next, z);
+          programmatic = false;
         },
         destroy() {
+          observer.disconnect();
           map.remove();
+          delete container.dataset.pin;
         },
       };
     } catch {
+      observer?.disconnect();
       map?.remove();
       if (options.alive())
         fallback(container, "Manzilni yozing yoki GPS orqali nuqta tanlang.");
       return empty();
     }
   }
-
   // Offline interaction fixture. No map tiles, street data or network requests.
   function demoMap(root, options) {
     let center = options.coords,
@@ -416,6 +478,7 @@
     const kind = options.restaurant ? "restaurant" : "delivery";
     let coords = options.coords || BERUNIY,
       instance,
+      requestedZoom,
       gps,
       disposed = false;
     const alive = () => !disposed && container.isConnected;
@@ -441,9 +504,10 @@
         gps = next;
         instance?.locate?.(next);
       },
-      setCoordinates(next) {
+      setCoordinates(next, z) {
         coords = next;
-        instance?.setCoordinates?.(next);
+        requestedZoom = z ?? requestedZoom;
+        instance?.setCoordinates?.(next, z);
       },
       destroy() {
         disposed = true;
@@ -456,24 +520,54 @@
     async function init() {
       let map;
       try {
-        const cfg = await config();
+        const cfg = await timeout(config(), 850).catch(() => ({}));
         if (!alive()) return;
-        if (cfg.googleKey && !options.openFreeMap) {
-          const initial = coords;
-          instance = await openGoogleMap(container, {
+        const street = async () => {
+          if (!alive()) return;
+          const local = await openStreet(container, {
             ...options,
             coords,
             editable,
             kind,
             alive,
             onChange: changed,
+            simulation: cfg.simulation,
+            offline: cfg.offline,
           });
-          if (!alive()) return instance.destroy();
-          if (initial !== coords) instance.setCoordinates?.(coords);
+          if (!alive()) return local.destroy();
+          instance = local;
+          local.setCoordinates?.(coords, requestedZoom);
+          if (gps) local.locate?.(gps);
+        };
+        if (
+          cfg.googleKey &&
+          (cfg.googleMapId || editable) &&
+          !options.openFreeMap
+        ) {
+          let failed = false;
+          const google = await openGoogleMap(container, {
+            ...options,
+            coords,
+            editable,
+            kind,
+            alive,
+            onChange: changed,
+            onFailure: () => {
+              if (!failed) {
+                failed = true;
+                street();
+              }
+            },
+          });
+          if (failed) return;
+          if (!alive()) return google.destroy();
+          instance = google;
+          instance.setCoordinates?.(coords, requestedZoom);
           if (gps) instance.locate?.(gps);
           return;
         }
-        if (options.openFreeMap) throw Error("OpenFreeMap");
+        if (options.openFreeMap || (!cfg.key && !window.ymaps3))
+          return street();
         const api = await timeout(loadSdk(), 5000);
         if (!alive()) return;
         container.replaceChildren();
@@ -542,7 +636,7 @@
       } catch {
         map?.destroy?.();
         if (!alive()) return;
-        instance = await openFreeMapFallback(container, {
+        instance = await openStreet(container, {
           ...options,
           coords,
           editable,
@@ -562,6 +656,10 @@
   }
 
   window.QaroqchiMaps = {
+    prepare() {
+      config();
+      leaflet().catch(() => {});
+    },
     center: BERUNIY,
     mount,
     config,

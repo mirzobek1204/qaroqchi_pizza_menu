@@ -75,6 +75,7 @@ async function main() {
       );
     }
     await p.goto(app.url);
+    await p.click('[data-act="browse"]');
     await p.waitForSelector(".card");
     await p.evaluate(() => document.fonts.ready);
     const menu = await (await ctx.request.get(app.url + "/api/menu")).json();
@@ -131,6 +132,7 @@ async function main() {
       assert.equal(map.y, 0);
       assert.equal(map.height, height);
       await p.keyboard.press("Escape");
+      await click("location-back");
       await click("close");
     }
     console.log(
@@ -209,7 +211,7 @@ async function main() {
     await click("cart");
     await fits("cart");
     const height = async () => (await p.locator("dialog").boundingBox()).height;
-    assert.ok((await height()) > 422 && (await height()) < 507);
+    assert.ok((await height()) > 680 && (await height()) < 740);
     const drag = async (distance) => {
       const { x, y, width, height } = await p.locator(".grip").boundingBox();
       await p.mouse.move(x + width / 2, y + height / 2);
@@ -224,7 +226,7 @@ async function main() {
     assert.ok((await height()) > 700);
     await drag(160);
     await p.waitForSelector("dialog:not([data-tall])");
-    assert.ok((await height()) < 510);
+    assert.ok((await height()) < 740);
     await p.screenshot({ path: "qa/v26/cart.png" });
 
     assert.match(

@@ -47,6 +47,7 @@ async function verify() {
     const s = await ctx.newPage();
     await s.setViewportSize({ width: 390, height: 844 });
     await s.goto(app.url);
+    await s.click('[data-act="browse"]');
     await s.waitForSelector(".card");
     assert.equal(await s.locator("#cats").getByText("Barchasi").count(), 0);
     assert.equal(await s.locator("#top .location").count(), 0);
@@ -63,10 +64,14 @@ async function verify() {
     assert.equal(await s.locator(".card").count(), 32);
     await s.click('[data-act="add:1"]');
     await s.click("#mobile .cart");
-    await s.fill("#checkout [name=address]", "Test ko‘chasi 23");
+    await s.click(".recipient summary");
     await s.fill("#checkout [name=phone]", "900000000");
     await s.check("#checkout [name=remember]");
     await s.click("#checkout .sticky button");
+    await s.fill("[name=address]", "Test ko‘chasi 23");
+    await s.click(".landmark summary");
+    await s.check("[name=save_address]");
+    await s.click('[data-act="confirm-location"]');
     await s.click('[data-act^="cancel:"]');
     await s.click(".qp-ask .primary");
     await s.waitForSelector(".ticket .cancelled");
@@ -74,7 +79,7 @@ async function verify() {
     await s.click('[data-act="add:1"]');
     await s.click("#mobile .cart");
     assert.equal(
-      await s.inputValue("#checkout [name=address]"),
+      await s.innerText("#checkout .route span"),
       "Test ko‘chasi 23",
     );
     await s.click("#checkout .sticky button");

@@ -248,6 +248,7 @@ function connect(prefix, refresh, onChange, health = () => {}) {
       }
     }
   }
+  let firstSync = true;
   let stream,
     last = Date.now(),
     online = false;
@@ -273,6 +274,10 @@ function connect(prefix, refresh, onChange, health = () => {}) {
     });
     stream.onmessage = (e) => {
       mark(true);
+      if (!prefix && firstSync && e.data === "sync") {
+        firstSync = false;
+        return;
+      }
       schedule(e.data);
     };
   }
@@ -348,7 +353,11 @@ const photo = (p, cls = "") =>
 document.addEventListener(
   "error",
   (e) => {
-    if (e.target.tagName === "IMG" && !e.target.src.endsWith("logo.webp"))
+    if (
+      e.target.tagName === "IMG" &&
+      !e.target.closest(".map-shell") &&
+      !e.target.src.endsWith("logo.webp")
+    )
       e.target.src = "/assets/logo.webp";
   },
   true,

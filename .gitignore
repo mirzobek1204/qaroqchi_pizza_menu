@@ -68,3 +68,6 @@ orders*.json
 *.apk
 *.keystore
 *.idsig
+
+public/assets/leaflet/
+*Recovery*.txt

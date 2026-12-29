@@ -38,7 +38,6 @@ app.use(
           "'self'",
           "https://api-maps.yandex.ru",
           yandexAssets,
-          "https://unpkg.com",
           "https://maps.googleapis.com",
           "https://maps.gstatic.com",
         ],
@@ -46,7 +45,6 @@ app.use(
           "'self'",
           "'unsafe-inline'",
           yandexAssets,
-          "https://unpkg.com",
           "https://maps.googleapis.com",
           "https://maps.gstatic.com",
           "https://*.googleapis.com",
@@ -57,12 +55,11 @@ app.use(
           "https://*.yandex.ru",
           "https://*.yandex.com",
           "https://*.yandex.net",
-          "https://tiles.openfreemap.org",
+          "https://tile.openstreetmap.org",
           "https://maps.googleapis.com",
           "https://*.googleapis.com",
           "https://*.gstatic.com",
           "https://*.google.com",
-          "https://unpkg.com",
         ],
         "img-src": [
           "'self'",
@@ -76,7 +73,7 @@ app.use(
           "https://*.yandex.ru",
           "https://*.yandex.com",
           "https://*.yandex.net",
-          "https://tiles.openfreemap.org",
+          "https://tile.openstreetmap.org",
         ],
         "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
         "frame-src": ["'self'", "https://www.google.com"],
@@ -219,6 +216,24 @@ app.get(
   "/api/orders",
   wrap(auth.guest),
   wrap(async (req, res) => res.json(await orders.orders(req.owner))),
+);
+// Resolve an ambiguous network failure without accepting an order a second time.
+app.post(
+  "/api/orders/receipt",
+  limit(30),
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    const key = req.body?.key;
+    settings.check(
+      typeof key === "string" && /^[a-zA-Z0-9-]{20,80}$/.test(key),
+    );
+    const receipt = await db
+      .prepare("SELECT id FROM orders WHERE owner=? AND request_key=?")
+      .get(req.owner, key);
+    res
+      .set("Cache-Control", "private, no-store")
+      .json({ id: receipt?.id ?? null });
+  }),
 );
 app.post(
   "/api/orders",

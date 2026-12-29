@@ -1,3 +1,15 @@
+# V2.8 · 2026-12-29
+
+V2.7 128dfa3 asosida onboarding, saqlanadigan mehmon ma’lumotlari, ixcham savat, manzillar, Leaflet, GPS, buyurtma chekini tiklash, admin navigatsiyasi va Android 1.0.1 (2) qo‘shildi. Leaflet aktivlari npm run build vaqtida yaratiladi. Skrinshotlar qa/v28/ ichida. SQLite va ajratilgan PostgreSQL 29/29, relay, restart, zaxiradan tiklash, Chrome E2E, storefront, account, v26, v27, v28, resilience, recovery, latency o‘tdi. Neon qaroqchi 001–003 nazorat summalari tekshirildi. Yangi migratsiya kerak emas.
+
+## Qolgan ishlar
+
+- Render workspace tasdiqlangach mavjud qaroqchi-pizza-x9de xizmatiga tekshirilgan release/qaroqchi-pizza-v2 SHA ni qo‘lda deploy qiling. Live SHA, /healthz, /, /admin, /api/menu, /api/map-config, /api/app/update, ruxsatli admin sessiyasi va SSE ni tekshiring. Lokal admin parolini production uchun ishlatmang. Parolni o‘zgartirmang.
+- Google Maps kaliti va Map ID production’da yo‘q. Billingni yoqmang. Leaflet lokal, OpenStreetMap plitkalari brauzer HTTP keshida. GPS va buyurtma testlari ajratilgan. Telefon va haqiqiy GPS sinovi qolgan.
+- Android paket nomi com.qaroqchipizza.app. Asl Qaroqchi-Pizza-Signing.p12 va Qaroqchi-Pizza-Recovery.txt topilmadi. Yangi kalit yaratmang. V1.0.0 sertifikati SHA-256 e7e01e61b9e36d632e7bb1d6448f4a249e5a4b98c987051ac927654271b3df4f. Windows uchun npm ci, npm run build, JAVA_HOME, ANDROID_JAR, BUILD_TOOLS, KEYSTORE va faqat parolli xususiy PASS_FILE bilan node android/build-windows.js. --unsigned faqat tekshiruv uchun. Imzolangan Qaroqchi-Pizza-v1.0.1.apk hajmi, SHA-256, v2/v3, 1.0.0 ustiga ma’lumotlarni saqlagan holda o‘rnatish, orqaga tugmasi va bildirishnomalarni tekshiring. Ommaviy yangilanishni faollashtirmang.
+
+---
+
 # Qaroqchi Pizza V2.7
 
 Admin boshqaruvi admin/manage.js va server/routes/management.js fayllarida, Android kodi android/ katalogida. Ishlab turgan serverda versiya va admin sessiyasini alohida tasdiqlang. [V2.7 qo‘llanmasi va sinovlar](V27.md)

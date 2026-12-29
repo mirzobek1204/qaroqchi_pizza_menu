@@ -1,3 +1,9 @@
+# Qaroqchi Pizza V2.8
+
+Node 24 bilan `npm ci`, `npm run build`, `npm run preview:local`. Yangi testlar uchun `npm run e2e:v28` va `node test/performance.js`. [Reliz holati va Android 1.0.1](HANDOFF.md).
+
+---
+
 # Qaroqchi Pizza V2.7
 
 Mijoz sayti, veb-admin va Android 1.0.0. Ishga tushirishdan avval baza versiyasini tekshiring. [V2.7 qo‘llanmasi va sinovlar](V27.md)

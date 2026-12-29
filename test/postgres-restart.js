@@ -31,7 +31,16 @@ async function checkServer(schema, credentials, cookie, photo, bytes) {
   });
   try {
     await Promise.race([
-      once(child.stdout, "data", { signal: AbortSignal.timeout(30000) }),
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error("Startup timeout")), 30000);
+        timer.unref();
+        child.stdout.on("data", (b) => {
+          if (b.toString().includes("Qaroqchi Pizza http://")) {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+      }),
       once(child, "exit").then(() => {
         throw Error("Server exited early");
       }),
@@ -40,7 +49,10 @@ async function checkServer(schema, credentials, cookie, photo, bytes) {
     assert.equal((await fetch(url + "/api/admin/orders")).status, 401);
     const logged = await fetch(url + "/api/admin/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json", origin: url },
+      headers: {
+        "Content-Type": "application/json",
+        origin: url.replace("http:", "https:"),
+      },
       body: JSON.stringify(credentials),
     });
     assert.equal(logged.status, 200);

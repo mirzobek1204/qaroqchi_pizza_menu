@@ -129,6 +129,21 @@ test("Concurrent retries, privacy, state transitions and persistence", async () 
     (await req("orders", { ...payload, name: "Other" }, guest)).status,
     409,
   );
+  const original = responses.find((r) => r.status === 201).data;
+  assert.equal(original.receipt.total, payload.total);
+  assert.equal(original.receipt.phone, payload.phone);
+  assert.deepEqual(
+    (await req("orders/receipt", { key: payload.key }, guest)).data,
+    { id: original.id },
+  );
+  assert.deepEqual(
+    (await req("orders/receipt", { key: payload.key }, other)).data,
+    { id: null },
+  );
+  assert.equal(
+    (await req("orders/receipt", { key: "bad" }, other)).status,
+    400,
+  );
   assert.equal((await req("orders", undefined, guest)).data.length, 1);
   assert.equal((await req("orders", undefined, other)).data.length, 0);
   assert.equal((await req("orders/1/cancel", {}, other)).status, 404);

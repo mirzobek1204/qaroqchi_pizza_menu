@@ -56,6 +56,7 @@ async function run() {
     const shop = await customer.newPage(),
       a = await admin.newPage();
     await shop.goto(url);
+    await shop.click('[data-act="browse"]');
     await wait(shop, ".card");
     await a.goto(url + "/admin");
     await wait(a, "#auth");
@@ -125,8 +126,10 @@ async function run() {
     await click(shop, "cart");
     assert.equal(await shop.locator(".line").count(), 2);
     await shop.selectOption('[data-item="0"]', "2");
+    await shop.click('[data-act="map-location"]');
     await shop.fill("[name=address]", "Sinov ko‘chasi, 19");
-    await shop.click("#checkout summary");
+    await shop.click('[data-act="confirm-location"]');
+    await shop.click(".recipient summary");
     await shop.fill("[name=name]", "Sinov");
     await shop.fill("[name=phone]", "+998 12");
     await click(shop, "qty:0:1");
@@ -135,6 +138,7 @@ async function run() {
     await wait(shop, "#notice");
     assert.equal(await a.locator(".ordergrid article").count(), 0);
     await shop.fill("[name=phone]", "+998 90 000 00 00");
+    await shop.click(".extras summary");
     await shop.fill("[name=comment]", "Sinov buyurtmasi");
     await shop.evaluate(
       () => (document.querySelector("#notice").hidden = true),

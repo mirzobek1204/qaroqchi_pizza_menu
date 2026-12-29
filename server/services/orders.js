@@ -369,7 +369,47 @@ async function create(owner, b, reqCustomerId = null) {
       }),
       now,
     );
-    return { id };
+    return {
+      id,
+      receipt: {
+        id,
+        order_number: number,
+        created_at: now,
+        status: "new",
+        mode,
+        total,
+        subtotal,
+        discount,
+        delivery_fee: fee,
+        customer_name: name,
+        phone,
+        address,
+        entrance,
+        apartment,
+        landmark,
+        lat,
+        lng,
+        comment,
+        payment_method: "naqd",
+        items: lines.map(
+          ([
+            product_id,
+            product_name,
+            size_label,
+            unit_price,
+            qty,
+            line_total,
+          ]) => ({
+            product_id,
+            product_name,
+            size_label,
+            unit_price,
+            qty,
+            line_total,
+          }),
+        ),
+      },
+    };
   });
 }
 async function transition(id, { status, reason }, owner, adminId) {

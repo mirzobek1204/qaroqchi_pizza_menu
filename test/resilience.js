@@ -39,6 +39,7 @@ const start = require("./fixture");
         : r.continue(),
     );
     await p.goto(url);
+    await p.click('[data-act="browse"]');
     await p.waitForSelector(".card");
     await p.waitForTimeout(900);
     assert.equal(connects, 2);
@@ -71,7 +72,9 @@ const start = require("./fixture");
       await p.locator(".hero-layer").getAttribute("src"),
       "/assets/banner.webp",
     );
-    await click("location");
+    await click("add:1");
+    await click("cart");
+    await click("map-location");
     await p.evaluate(() =>
       Object.defineProperty(navigator, "geolocation", {
         value: {
@@ -90,8 +93,7 @@ const start = require("./fixture");
     );
     await p.waitForSelector(".gps:visible");
     await click("confirm-location");
-    await click("add:1");
-    await click("cart");
+    await p.click(".recipient summary");
     await p.fill("[name=name]", "Sinov");
     await p.fill("[name=phone]", "+998901230012");
     const submit = () => p.click("#checkout .sticky button");
@@ -108,6 +110,7 @@ const start = require("./fixture");
         },
       }),
     );
+    await p.click(".extras summary");
     await p.fill("[name=code]", "MOCK");
     await click("promo");
     await p.waitForSelector('#checkout:has-text("Chegirma")');
@@ -124,6 +127,7 @@ const start = require("./fixture");
           json: { error: "Serverda xato yuz berdi" },
         });
       if (calls === 2) {
+        await new Promise((r) => setTimeout(r, 650));
         const done = await route.fetch();
         assert.equal(done.status(), 201);
         return route.abort();
@@ -135,12 +139,10 @@ const start = require("./fixture");
     await p.waitForSelector('#notice:has-text("Serverda")');
     assert.equal(await p.locator(".line").count(), 1);
     await submit();
-    await p.waitForSelector('#notice:has-text("Aloqa uzildi")');
-    await submit();
     await p.waitForSelector("#checkout[inert]");
     await p.evaluate(() => document.querySelector("#checkout").requestSubmit());
     await p.waitForSelector(".ticket");
-    assert.equal(calls, 3);
+    assert.equal(calls, 2);
     assert.equal(
       (await app.db.prepare("SELECT count(*) n FROM orders").get()).n,
       1,

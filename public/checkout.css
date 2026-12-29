@@ -1,0 +1,351 @@
+/* Mobile checkout */
+dialog button.sun {
+  background: #ffcf22;
+  color: #231908;
+  border: 0;
+  border-radius: 16px;
+  font-weight: 800;
+  min-height: 54px;
+  font-size: 1rem;
+  box-shadow: 0 4px 10px #f2b60024;
+}
+dialog button.sun:hover {
+  background: #ffc409;
+  color: #231908;
+}
+dialog button.sun:disabled {
+  opacity: 0.55;
+}
+.welcome.first > .close,
+.map-dialog > .close,
+.cart-sheet .sheet-bar .close {
+  display: none;
+}
+dialog.welcome {
+  width: min(100%, 450px);
+  padding: 32px;
+  background: white;
+}
+#welcome {
+  gap: 17px;
+  max-width: 390px;
+  margin: auto;
+}
+#welcome img {
+  object-fit: contain;
+  justify-self: center;
+}
+#welcome h2 {
+  font-size: 1.7rem;
+  letter-spacing: -0.8px;
+  text-align: center;
+  padding: 0;
+}
+#welcome p {
+  font-size: 0.93rem;
+  color: var(--muted);
+  text-align: center;
+  margin: 8px auto;
+  max-width: 310px;
+}
+#welcome input:not([type="checkbox"]),
+.recipient input:not([type="checkbox"]) {
+  min-height: 51px;
+  border-radius: 15px;
+  font-size: 16px;
+  background: #faf9f7;
+  padding-inline: 15px;
+}
+#welcome-error:empty {
+  display: none;
+}
+dialog .remember {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 500;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+dialog .remember input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: #df2929;
+}
+.cart-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.cart-title h2 {
+  padding: 0 !important;
+  margin: 0;
+  flex: 1;
+}
+.cart-title button:last-of-type:not(.round) {
+  margin-left: auto;
+  font-size: 0.84rem;
+  padding: 6px;
+}
+#checkout > * {
+  min-width: 0;
+}
+#checkout .route,
+#checkout .recipient summary {
+  background: #f7f6f3;
+  border-radius: 15px;
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  color: inherit;
+  font-weight: 650;
+}
+#checkout :is(.route, .recipient summary) span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.recipient summary small {
+  display: block;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.recipient .stack {
+  padding-block: 10px;
+}
+.sides {
+  padding: 8px 0;
+}
+.sides h3 {
+  font-size: 1rem;
+  letter-spacing: -0.35px;
+  margin-bottom: 10px;
+}
+.sides > div {
+  display: flex;
+  overflow-x: auto;
+  gap: 10px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding: 1px;
+}
+.sides button.plain {
+  position: relative;
+  flex: 0 0 124px;
+  padding: 8px;
+  background: #faf9f7;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 4px;
+  text-align: left;
+  scroll-snap-align: start;
+  border-radius: 16px;
+}
+.sides img {
+  width: 100%;
+  height: 76px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.sides button svg {
+  position: absolute;
+  right: 6px;
+  top: 54px;
+  border-radius: 50%;
+  background: #ffcf22;
+  padding: 6px;
+  width: 32px;
+  height: 32px;
+}
+.sides b {
+  font-size: 0.8rem;
+  line-height: 1.25;
+  flex: 1;
+}
+.sides small {
+  font-size: 0.76rem;
+  color: #453830;
+}
+#checkout .sticky {
+  z-index: 6;
+}
+#checkout .saved-list h3 {
+  display: none;
+}
+#checkout .saved-list .row {
+  flex-wrap: nowrap;
+}
+.saved-list .grow {
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 0.82rem;
+}
+dialog.map-dialog {
+  padding: 12px 16px 0;
+  scroll-padding-bottom: 100px;
+  overflow: auto;
+}
+.map-dialog .location-editor {
+  gap: 8px;
+}
+.map-dialog .location-editor h2 {
+  padding: 0;
+  margin: 0;
+  font-size: 1.17rem;
+}
+.map-dialog .map-frame {
+  isolation: isolate;
+  position: relative;
+}
+.map-dialog .map-editor {
+  position: relative;
+  z-index: 0;
+}
+dialog.map-dialog:not(.expanded) .map-editor {
+  height: clamp(270px, calc(100dvh - 418px), 580px);
+}
+.map-frame:has([data-pin="fixed"]) .center-pin {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(0 2px 3px #24130040);
+  width: 34px;
+  height: 43px;
+  background: #dc232a;
+  clip-path: polygon(0 0, 100% 0, 100% 54%, 50% 100%, 0 54%);
+  border-radius: 50% 50% 0 0 / 40% 40% 0 0;
+}
+.center-pin:after {
+  content: "";
+  display: block;
+  background: white;
+  border-radius: 50%;
+  height: 13px;
+  width: 13px;
+  margin: 11px auto;
+}
+.gps-action {
+  position: absolute;
+  bottom: 26px;
+  left: 9px;
+  background: white;
+  color: #241c15;
+  font-size: 0.8rem;
+  box-shadow: 0 2px 10px #2215002b;
+  border-radius: 24px;
+  min-height: 41px;
+  padding: 8px 12px;
+}
+.tile-error {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 55px;
+  background: white;
+  border-radius: 12px;
+  padding: 8px;
+  z-index: 500;
+}
+.map-dialog .sticky {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 7px;
+  text-align: center;
+  margin: 0;
+  padding: 9px 0 max(12px, env(safe-area-inset-bottom));
+  z-index: 5;
+}
+.map-dialog .landmark summary {
+  padding: 7px 0;
+  font-size: 0.88rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.landmark select {
+  width: auto;
+}
+.landmark .between {
+  margin-top: 9px;
+}
+#open-point,
+#pin-readout,
+#place-info {
+  font-size: 0.77rem;
+  line-height: 1.25;
+}
+.map-dialog .between:has(#pin-readout:empty) {
+  display: none;
+}
+dialog.map-dialog.expanded {
+  padding: 0;
+}
+.map-shell .leaflet-control-attribution a {
+  color: #155888;
+}
+@media (max-width: 700px) {
+  dialog.welcome.first {
+    height: 100dvh;
+    max-height: 100dvh;
+    max-width: none;
+    width: 100%;
+    border-radius: 0;
+    margin: 0;
+    padding: max(22px, env(safe-area-inset-top)) 22px
+      max(16px, env(safe-area-inset-bottom));
+  }
+  dialog.welcome.first[open] {
+    display: flex;
+  }
+  dialog.drawer.bottom-sheet.cart-sheet:not([data-tall]) {
+    --peek: 85dvh;
+  }
+  .cart-sheet .sheet-bar {
+    height: 26px;
+  }
+  .cart-sheet .sheet-bar .grip {
+    min-height: 26px;
+  }
+  .cart-sheet .cart-title {
+    margin-top: 0;
+  }
+  #checkout .sticky button {
+    font-size: clamp(13px, 3.9vw, 16px);
+  }
+  .cart-sheet .line img {
+    width: 22%;
+    object-fit: contain;
+  }
+  dialog.map-dialog:not(.expanded) {
+    padding: max(10px, env(safe-area-inset-top)) 12px 0;
+  }
+}
+@media (max-height: 700px) {
+  #welcome {
+    gap: 10px;
+  }
+  #welcome img {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+dialog.welcome:before,
+dialog.map-dialog:before {
+  display: none;
+}
+#welcome {
+  width: 100%;
+  min-width: 0;
+}
+
+#welcome img:focus {
+  outline: none;
+}

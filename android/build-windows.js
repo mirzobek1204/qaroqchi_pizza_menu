@@ -1,0 +1,173 @@
+"use strict";
+// Build with the installed Android SDK. No debug or replacement keys.
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs"),
+  path = require("node:path"),
+  { createHash } = require("node:crypto");
+const { zipSync, unzipSync } = require("fflate");
+const { JAVA_HOME, ANDROID_JAR, BUILD_TOOLS, KEYSTORE, PASS_FILE } =
+  process.env;
+const inspect = process.argv.includes("--unsigned");
+if (
+  !JAVA_HOME ||
+  !ANDROID_JAR ||
+  !BUILD_TOOLS ||
+  (!inspect && (!KEYSTORE || !PASS_FILE))
+)
+  throw Error(
+    "Set JAVA_HOME, ANDROID_JAR, BUILD_TOOLS, KEYSTORE and PASS_FILE",
+  );
+process.chdir(path.join(__dirname, ".."));
+fs.mkdirSync("qa", { recursive: true });
+const out = fs.mkdtempSync(path.resolve("qa", "android-"));
+const temp = (f) => path.join(out, f),
+  sdk = (f) => path.join(BUILD_TOOLS, f);
+const run = (cmd, ...args) =>
+  execFileSync(cmd, args, {
+    windowsHide: true,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+const java = (jar, ...args) =>
+  run(
+    path.join(JAVA_HOME, "bin/java.exe"),
+    "-jar",
+    sdk("lib/" + jar + ".jar"),
+    ...args,
+  );
+for (const d of [
+  "res/drawable-nodpi",
+  "res/mipmap-nodpi",
+  "classes",
+  "assets/shop/assets",
+])
+  fs.mkdirSync(temp(d), { recursive: true });
+fs.cpSync("android/res", temp("res"), { recursive: true });
+for (const [size, f] of [
+  [512, "drawable-nodpi/pizza"],
+  [192, "mipmap-nodpi/logo"],
+])
+  fs.copyFileSync(
+    "public/assets/icon-" + size + ".png",
+    temp("res/" + f + ".png"),
+  );
+const shop = temp("assets/shop");
+const html = fs
+  .readFileSync("public/index.html", "utf8")
+  .replace(/^.*(?:src="\/pwa.js"|rel="manifest").*$/gm, "");
+fs.writeFileSync(path.join(shop, "index.html"), html);
+for (const file of [
+  "base.css",
+  "shop.css",
+  "checkout.css",
+  "shop.js",
+  "common.js",
+  "maps.js",
+  "address.js",
+])
+  fs.copyFileSync("public/" + file, path.join(shop, file));
+for (const file of fs
+  .readdirSync("public/assets")
+  .filter((f) =>
+    /^(food|leaflet|banner.webp|logo.webp|icons.svg)$|\.(woff2|txt)$/.test(f),
+  ))
+  fs.cpSync("public/assets/" + file, path.join(shop, "assets", file), {
+    recursive: true,
+  });
+run(sdk("aapt2.exe"), "compile", "--dir", temp("res"), "-o", temp("res.zip"));
+run(
+  sdk("aapt2.exe"),
+  "link",
+  "-A",
+  temp("assets"),
+  "--manifest",
+  "android/AndroidManifest.xml",
+  "-I",
+  ANDROID_JAR,
+  "-o",
+  temp("raw.apk"),
+  temp("res.zip"),
+);
+run(
+  path.join(JAVA_HOME, "bin/javac.exe"),
+  "-encoding",
+  "UTF-8",
+  "-source",
+  "8",
+  "-target",
+  "8",
+  "-bootclasspath",
+  ANDROID_JAR + ";" + sdk("core-lambda-stubs.jar"),
+  "-d",
+  temp("classes"),
+  ...fs
+    .readdirSync("android/src")
+    .filter((f) => f.endsWith(".java"))
+    .map((f) => "android/src/" + f),
+);
+const classes = temp("classes/com/qaroqchipizza/app");
+run(
+  path.join(JAVA_HOME, "bin/java.exe"),
+  "-cp",
+  sdk("lib/d8.jar"),
+  "com.android.tools.r8.D8",
+  "--min-api",
+  "24",
+  "--lib",
+  ANDROID_JAR,
+  "--output",
+  out,
+  ...fs
+    .readdirSync(classes)
+    .filter((f) => f.endsWith(".class"))
+    .map((f) => path.join(classes, f)),
+);
+const files = unzipSync(fs.readFileSync(temp("raw.apk")));
+files["classes.dex"] = fs.readFileSync(temp("classes.dex"));
+files["resources.arsc"] = [files["resources.arsc"], { level: 0 }];
+fs.writeFileSync(temp("classes.apk"), zipSync(files));
+const aligned = temp("unsigned.apk");
+run(sdk("zipalign.exe"), "-f", "4", temp("classes.apk"), aligned);
+const badging = run(sdk("aapt.exe"), "dump", "badging", aligned).split("\n")[0];
+console.log(badging);
+if (
+  !badging.includes(
+    "name='com.qaroqchipizza.app' versionCode='2' versionName='1.0.1'",
+  )
+)
+  throw Error("Invalid package");
+if (inspect) {
+  console.log("UNSIGNED inspection only", aligned);
+  process.exit(0);
+}
+const signed = temp("signed.apk");
+java(
+  "apksigner",
+  "sign",
+  "--ks",
+  KEYSTORE,
+  "--ks-pass",
+  "file:" + PASS_FILE,
+  "--ks-key-alias",
+  "qaroqchi",
+  "--v4-signing-enabled",
+  "false",
+  "--out",
+  signed,
+  aligned,
+);
+const check = java("apksigner", "verify", "--verbose", "--print-certs", signed);
+if (
+  !check.includes(
+    "Signer #1 certificate SHA-256 digest: e7e01e61b9e36d632e7bb1d6448f4a249e5a4b98c987051ac927654271b3df4f",
+  ) ||
+  !check.includes("Verified using v2 scheme (APK Signature Scheme v2): true")
+)
+  throw Error("V1.0.0 signing certificate required");
+const dest = "Qaroqchi-Pizza-v1.0.1.apk";
+fs.copyFileSync(signed, dest, fs.constants.COPYFILE_EXCL);
+console.log(
+  dest,
+  fs.statSync(dest).size,
+  createHash("sha256").update(fs.readFileSync(dest)).digest("hex"),
+);

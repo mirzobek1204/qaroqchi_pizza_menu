@@ -21,6 +21,7 @@ async function main() {
     ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
     const shop = await ctx.newPage();
     await shop.goto(app.url);
+    await shop.click('[data-act="browse"]');
     await shop.waitForSelector(".card");
     await shop.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await shop.reload();
@@ -28,7 +29,7 @@ async function main() {
     const cache = await shop.evaluate(async () => {
       const keys = await caches.keys();
       const assets = await (
-        await caches.open(keys.find((k) => k.startsWith("qaroqchi-static-v27")))
+        await caches.open(keys.find((k) => k.startsWith("qaroqchi-static-v28")))
       ).keys();
       return assets.map((x) => new URL(x.url).pathname);
     });
@@ -38,6 +39,12 @@ async function main() {
     assert.ok(
       !cache.some((s) => s.startsWith("/api/") || s.startsWith("/admin")),
     );
+    await ctx.setOffline(true);
+    await shop.reload({ waitUntil: "domcontentloaded" });
+    await shop.waitForSelector(".card");
+    await shop.waitForSelector(".offline-banner");
+    await ctx.setOffline(false);
+    await shop.waitForFunction(() => freshMenu && identityReady);
     await shop.locator(".offer").scrollIntoViewIfNeeded();
     await shop.screenshot({ path: "qa/v26/offer.png" });
     await shop.click(".offer button");
@@ -50,8 +57,10 @@ async function main() {
     await shop.waitForSelector("dialog[data-tall]");
     await shop.keyboard.press("ArrowDown");
     await shop.waitForSelector("dialog:not([data-tall])");
+    await shop.click('[data-act="map-location"]');
     await shop.fill("[name=address]", "Sinov manzil, 23");
-    await shop.click("#checkout summary");
+    await shop.click('[data-act="confirm-location"]');
+    await shop.click(".recipient summary");
     await shop.fill("[name=name]", "Sinov");
     await shop.fill("[name=phone]", "+998900000000");
     const a = await ctx.newPage();
@@ -86,7 +95,7 @@ async function main() {
     await a.click("#settings [type=submit]");
     await shop.waitForSelector("#checkout .sticky button:disabled");
     await shop.waitForSelector("footer .availability-dot.closed");
-    assert.equal(await shop.inputValue("[name=address]"), "Sinov manzil, 23");
+    assert.equal(await shop.innerText(".route span"), "Sinov manzil, 23");
     await a.waitForSelector("#business-status .cancelled");
     await a.check("[name=open]");
     await a.click("#settings [type=submit]");

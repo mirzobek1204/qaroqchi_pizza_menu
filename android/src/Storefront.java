@@ -29,8 +29,8 @@ final class Storefront {
         Map<String,String> headers = new HashMap<>();
         headers.put("X-Content-Type-Options","nosniff");
         headers.put("Content-Security-Policy","default-src 'self'; object-src 'none'; base-uri 'none'; " +
-            "script-src 'self' https://unpkg.com https://maps.googleapis.com https://maps.gstatic.com https://api-maps.yandex.ru https://yastatic.net; " +
-            "connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://tiles.openfreemap.org https://unpkg.com https://*.yandex.ru https://*.yandex.net https://*.yandex.com; " +
+            "script-src 'self' https://maps.googleapis.com https://maps.gstatic.com https://api-maps.yandex.ru https://yastatic.net; " +
+            "connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://tile.openstreetmap.org https://*.yandex.ru https://*.yandex.net https://*.yandex.com; " +
             "img-src 'self' https: blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:");
         try {
             return new WebResourceResponse(mime,mime.startsWith("text/")?"UTF-8":null,

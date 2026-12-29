@@ -109,6 +109,7 @@ async function main() {
       };
     });
     await s.goto(url);
+    await s.click('[data-act="browse"]');
     await s.waitForSelector(".campaign-card");
     await fits(s);
     assert.match(await s.innerText(".campaign-countdown"), /soniya/);
@@ -149,6 +150,7 @@ async function main() {
     await click(s, "gps-location");
     await s.waitForSelector('#pin-readout:has-text("41.697")');
     await s.evaluate(() => maps.at(-1).layers[2].o.onDragEnd([60.748, 41.698]));
+    await s.click(".landmark summary");
     await s.fill("[name=apartment]", "15");
     await s.fill("[name=landmark]", "Bog‘ yonida");
     await s.check("[name=save_address]");
@@ -169,9 +171,7 @@ async function main() {
     assert.equal(await s.locator(".line").count(), 1);
     assert.equal(await s.inputValue("[name=name]"), "Sinovbek");
     await click(s, "address:1");
-    await s.waitForSelector(
-      '#checkout [name=address][value="Beruniy markazi"]',
-    );
+    await s.waitForSelector('#checkout .route:has-text("Beruniy markazi")');
     assert.equal(await s.innerText("#checkout .free"), "BEPUL");
     assert.match(
       (await s.innerText("#checkout .sticky")).replace(/\D/g, ""),
@@ -336,47 +336,20 @@ async function main() {
     await s.waitForSelector("#customer-phone .primary:disabled");
     assert.equal(requests, 1);
     const f = await staff.newPage();
-    await f.addInitScript(() => {
-      window.maplibregl = {
-        Map: class {
-          constructor(o) {
-            window.mapOptions = o;
-          }
-          once(name, cb) {
-            if (name === "load") queueMicrotask(cb);
-          }
-          on(name, cb) {
-            window.pick = cb;
-          }
-          flyTo() {}
-          remove() {
-            window.removed = true;
-          }
-        },
-        Marker: class {
-          setLngLat() {
-            return this;
-          }
-          addTo() {
-            return this;
-          }
-          on() {}
-        },
-      };
-    });
+    await f.route(url + "/api/map-config", (r) =>
+      r.fulfill({ json: { search: false } }),
+    );
     await f.goto(url);
+    await f.click("[data-act=browse]");
     await click(f, "add:1");
     await click(f, "cart");
     await click(f, "map-location");
-    await f.waitForFunction(() => !!window.pick);
-    assert.equal(
-      await f.evaluate(() => mapOptions.style),
-      "https://tiles.openfreemap.org/styles/bright",
-    );
-    await f.evaluate(() => pick({ lngLat: { lat: 41.701, lng: 60.741 } }));
+    await f.waitForSelector(".leaflet-container");
+    await f.locator("#location-map").click({ position: { x: 90, y: 100 } });
+    await f.waitForSelector("#pin-readout:not(:empty)");
     await f.fill("[name=address]", "Beruniy ko‘chasi");
     await click(f, "confirm-location");
-    await f.waitForFunction(() => window.removed === true);
+    await f.waitForSelector("#location-map", { state: "detached" });
     assert.ok(
       !(await f.evaluate(() => localStorage.getItem("qaroqchi-saved-address"))),
     );
@@ -387,13 +360,10 @@ async function main() {
     await manual.waitForSelector(".map-fallback", { timeout: 12000 });
     await manual.fill("[name=address]", "Sinov, 123");
     await click(manual, "confirm-location");
-    assert.equal(
-      await manual.inputValue("#checkout [name=address]"),
-      "Sinov, 123",
-    );
+    assert.equal(await manual.innerText("#checkout .route span"), "Sinov, 123");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS account, consent, favorites, preserved cart, GPS, Yandex drag, OpenFreeMap click, manual fallback, campaign, order, reviews, history, admin, QR and logout",
+      "PASS account, consent, favorites, preserved cart, GPS, Yandex drag, Leaflet click, manual fallback, campaign, order, reviews, history, admin, QR and logout",
     );
   } finally {
     await browser?.close();
