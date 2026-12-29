@@ -32,15 +32,15 @@ window.showAddressEditor = function (submit = false) {
   clearMaps();
   editing = addressData();
   view = "location";
-  const lat = Number(draft.lat ?? QaroqchiMaps.center[1]);
-  const lng = Number(draft.lng ?? QaroqchiMaps.center[0]);
+  const lat = Number(draft.lat ?? r.restaurantLat ?? QaroqchiMaps.center[1]);
+  const lng = Number(draft.lng ?? r.restaurantLng ?? QaroqchiMaps.center[0]);
   sheet(
     `<div class="stack location-editor">
       <div class="row">${btn("location-back", icon("chevron-left"), "round", "Orqaga")}<h2>Yetkazish manzili</h2></div>
-      <form id="place-form" class="place-form">${icon("search", 18)}<input id="place-search" maxlength="2000" autocomplete="off" aria-label="Ko‘cha yoki uy raqamini kiriting" placeholder="Ko‘cha yoki uy raqamini kiriting" enterkeyhint="search">${btn("clear-place", icon("x", 16), "plain", "Qidiruvni tozalash")}</form>
+      <form id="place-form" class="place-form">${icon("search", 18)}<input id="place-search" maxlength="2000" autocomplete="off" aria-label="Ko‘cha yoki uy raqamini kiriting" placeholder="Ko‘cha, mahalla yoki joy nomi" enterkeyhint="search">${btn("clear-place", icon("x", 16), "plain", "Qidiruvni tozalash")}</form>
       <div id="place-list"></div>
       <div class="map-frame"><div id="location-map" class="map-editor"></div><i class="center-pin"></i>${btn("gps-location", icon("navigation", 16) + "Mening joylashuvim", "gps-action")}<div class="map-tools">
-      ${btn("expand-map", icon("maximize", 18), "round", "Xaritani kengaytirish")}${btn("recenter", icon("locate-fixed", 18), "round", "Nuqtaga qaytish")}${btn("zoom-in", icon("plus", 18), "round", "Yaqinlashtirish")}${btn("zoom-out", icon("minus", 18), "round", "Uzoqlashtirish")}</div></div><small id="place-info" role="status"></small><div class="between"><small id="pin-readout"></small><a id="open-point" class="red" target="_blank" rel="noopener" hidden>Google Maps’da ochish</a></div>
+      ${btn("expand-map", icon("maximize", 18), "round", "Xaritani kengaytirish")}${btn("recenter", icon("locate-fixed", 18), "round", "Nuqtaga qaytish")}${btn("zoom-in", icon("plus", 18), "round", "Yaqinlashtirish")}${btn("zoom-out", icon("minus", 18), "round", "Uzoqlashtirish")}</div></div><small id="place-info" role="status"></small><small id="delivery-estimate" role="status"></small><div class="between"><small id="pin-readout"></small><a id="open-point" class="red" target="_blank" rel="noopener" hidden>Google Maps’da ochish</a></div>
       <button type="button" class="plain red" id="alternate-map" hidden>Boshqa xaritada tanlash</button>
       ${field("address", "Ko‘cha va uy", 250, 'autocomplete="street-address" placeholder="Manzil yoki koordinata"')}
       <details class="landmark"><summary>Xonadon, mo‘ljal yoki manzilni saqlash</summary>
@@ -86,17 +86,42 @@ window.showAddressEditor = function (submit = false) {
   QaroqchiMaps.config().then((c) => {
     if (!root.isConnected) return;
     config = c;
-    input.placeholder = c.search
-      ? "Ko‘cha, uy yoki koordinata"
-      : "Koordinata yoki Google Maps havolasi";
+    input.placeholder = "Ko‘cha, mahalla yoki joy nomi";
     message(
       !c.search
-        ? "Xaritada uyingizni bosing yoki manzilni yozing."
+        ? "Xaritani surib, kerakli uyga markerni olib boring."
         : c.simulation
           ? "«Sinov» yoki «Namuna» deb yozing."
           : "Beruniy va yaqin hududlar",
     );
   });
+  let estimateSeq = 0;
+  async function estimate() {
+    const seq = ++estimateSeq;
+    const el = $("#delivery-estimate");
+    if (!el || !r.deliveryPerKm) return;
+    if (!Number.isFinite(editing.lat)) {
+      el.textContent = "";
+      return;
+    }
+    el.textContent = "Yo‘l masofasi hisoblanmoqda…";
+    try {
+      const shipping = await getDeliveryQuote(editing);
+      if (seq !== estimateSeq || !el.isConnected) return;
+      const t = totals();
+      const fee =
+        (r.free && t.sub - t.discount >= r.free) ||
+        t.active?.type === "free_delivery"
+          ? 0
+          : shipping.fee;
+      el.textContent =
+        (shipping.meters / 1000).toFixed(2) +
+        " km · Yetkazish: " +
+        deliveryPrice(fee);
+    } catch (err) {
+      if (seq === estimateSeq && el.isConnected) el.textContent = err.message;
+    }
+  }
   function readout() {
     const link = $("#open-point");
     link.hidden = editing.lat == null;
@@ -107,9 +132,8 @@ window.showAddressEditor = function (submit = false) {
         "," +
         editing.lng;
     $("#pin-readout").textContent =
-      editing.lat == null
-        ? ""
-        : `Nuqta: ${editing.lat.toFixed(6)}, ${editing.lng.toFixed(6)}`;
+      editing.lat == null ? "" : "Yetkazish nuqtasi tanlandi";
+    estimate();
   }
   async function choose(result, button) {
     stopGPS();
@@ -143,22 +167,22 @@ window.showAddressEditor = function (submit = false) {
     cancel();
     const current = version;
     const cfg = await QaroqchiMaps.config();
-    if (
-      !root.isConnected ||
-      current !== version ||
-      !cfg.search ||
-      (cfg.googleKey && root.classList.contains("leaflet-container"))
-    )
-      return;
+    if (!root.isConnected || current !== version || !cfg.search) return;
     request = new AbortController();
     try {
       const query =
         op === "reverse"
           ? { op, coords: coords() }
           : { op, q: input.value.trim() };
-      const results = cfg.googleKey
-        ? await googleSearch(query)
-        : await QaroqchiMaps.lookup(query, request.signal);
+      let results;
+      try {
+        results = cfg.googleKey
+          ? await googleSearch(query)
+          : await QaroqchiMaps.lookup(query, request.signal);
+      } catch (err) {
+        if (!cfg.googleKey) throw err;
+        results = await QaroqchiMaps.lookup(query, request.signal);
+      }
       if (!root.isConnected || current !== version) return;
       if (op === "reverse") {
         if (!manual)
@@ -198,7 +222,7 @@ window.showAddressEditor = function (submit = false) {
         attribution.textContent = "Google Maps";
         list.append(attribution);
       }
-      if (op === "forward" && results.length)
+      if (op === "forward" && results.length === 1)
         choose(results[0], list.firstChild);
     } catch {
       if (root.isConnected && version === current)
@@ -218,11 +242,10 @@ window.showAddressEditor = function (submit = false) {
     readout();
     list.replaceChildren();
     input.value = "";
-    if (!manual) {
-      address.value = "";
-      message("Nuqta tanlandi. Manzil yozish ixtiyoriy.");
-      timer = setTimeout(() => lookup("reverse"), 340);
-    } else message("Nuqta yangilandi. Yozilgan manzilni tekshiring.");
+    manual = false;
+    address.value = "";
+    message("Manzil aniqlanmoqda…");
+    timer = setTimeout(() => lookup("reverse"), 550);
   }
   function paste(field) {
     const point = pastedPoint(field.value);
@@ -258,6 +281,7 @@ window.showAddressEditor = function (submit = false) {
     list.replaceChildren();
     if (
       config?.search &&
+      config.autocomplete &&
       !/^https?:/i.test(input.value) &&
       input.value.trim().length >= 2
     )
@@ -285,6 +309,7 @@ window.showAddressEditor = function (submit = false) {
       editable: true,
       zoom: editing.lat == null ? 15 : 18,
       openFreeMap,
+      satellite: true,
       onChange: pin,
       onManual: () => stopGPS(),
       onYandex: () => {

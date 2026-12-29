@@ -56,6 +56,7 @@ app.use(
           "https://*.yandex.com",
           "https://*.yandex.net",
           "https://tile.openstreetmap.org",
+          "https://server.arcgisonline.com",
           "https://maps.googleapis.com",
           "https://*.googleapis.com",
           "https://*.gstatic.com",
@@ -74,6 +75,7 @@ app.use(
           "https://*.yandex.com",
           "https://*.yandex.net",
           "https://tile.openstreetmap.org",
+          "https://server.arcgisonline.com",
         ],
         "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
         "frame-src": ["'self'", "https://www.google.com"],
@@ -255,6 +257,22 @@ app.post(
   wrap(async (req, res) =>
     res.json(await orders.quote(req.body, req.customerId)),
   ),
+);
+app.post(
+  "/api/delivery/quote",
+  limit(60),
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    settings.check(req.body?.mode === "delivery");
+    res.set("Cache-Control", "no-store");
+    res.json(
+      await require("./services/delivery").delivery(
+        await settings.current(),
+        req.body,
+        true,
+      ),
+    );
+  }),
 );
 app.use("/api/promo", wrap(auth.guest), require("./routes/promo"));
 app.get(

@@ -102,14 +102,30 @@ const start = require("./fixture");
       .click();
     await seenSecond;
     await p.waitForTimeout(3600);
-    assert.ok(
-      rings <= before + 1,
-      "alarm stops after final unseen order is viewed",
+    assert.ok(rings > before, "viewing all orders does not silence alarm");
+    const accepted = await staff.request.post(
+      app.url + "/api/admin/orders/" + first,
+      { data: { status: "accepted" } },
     );
+    assert.equal(accepted.status(), 200);
+    const afterAccept = rings;
+    await p.waitForTimeout(3600);
+    assert.ok(
+      rings > afterAccept,
+      "remaining pending order keeps alarm running",
+    );
+    const cancelled = await staff.request.post(
+      app.url + "/api/admin/orders/" + secondId,
+      { data: { status: "cancelled", reason: "QA" } },
+    );
+    assert.equal(cancelled.status(), 200);
+    await p.waitForTimeout(1000);
     const stopped = rings;
     await p.waitForTimeout(3500);
     assert.equal(rings, stopped);
-    console.log("PASS alarm repeats and cross-device admin view stops it");
+    console.log(
+      "PASS alarm repeats and until every order is accepted or cancelled",
+    );
   } finally {
     await browser.close();
     await app.close();

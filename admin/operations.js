@@ -340,11 +340,7 @@ function orderLines(o) {
   });
 }
 function orderAlerts() {
-  audio.set(
-    waiting()
-      .filter((o) => !o.admin_seen)
-      .map((o) => String(o.id) + "-" + o.created_at),
-  );
+  audio.set(waiting().map((o) => String(o.id) + "-" + o.created_at));
   badges();
 }
 function updateRows(o) {

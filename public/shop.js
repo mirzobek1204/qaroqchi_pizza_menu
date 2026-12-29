@@ -20,6 +20,72 @@ let menu,
   busy = false,
   promo = null;
 let promoCampaignTimer;
+const shippingCache = new Map();
+let shippingRequest = "";
+const shippingFingerprint = (a = draft) =>
+  JSON.stringify([
+    a.lat,
+    a.lng,
+    r?.restaurantLat,
+    r?.restaurantLng,
+    r?.fee,
+    r?.deliveryPerKm,
+    r?.deliveryMaxKm,
+  ]);
+async function getDeliveryQuote(a = draft) {
+  const key = shippingFingerprint(a);
+  const old = shippingCache.get(key);
+  if (old && old.expires > Date.now()) return old.promise;
+  const promise = api("delivery/quote", {
+    mode: "delivery",
+    lat: a.lat,
+    lng: a.lng,
+  });
+  const entry = { promise, expires: Date.now() + 240000, data: null };
+  if (shippingCache.size >= 30)
+    shippingCache.delete(shippingCache.keys().next().value);
+  shippingCache.set(key, entry);
+  try {
+    return (entry.data = await promise);
+  } catch (err) {
+    shippingCache.delete(key);
+    throw err;
+  }
+}
+const currentShipping = () => {
+  const entry = shippingCache.get(shippingFingerprint());
+  return entry && entry.expires > Date.now() ? entry.data : null;
+};
+function refreshShipping() {
+  if (
+    !cart.length ||
+    !r?.deliveryPerKm ||
+    draft.mode !== "delivery" ||
+    !Number.isFinite(draft.lat) ||
+    currentShipping()
+  )
+    return;
+  const key = shippingFingerprint();
+  if (shippingRequest === key) return;
+  shippingRequest = key;
+  getDeliveryQuote()
+    .then(() => {
+      if (
+        shippingFingerprint() === key &&
+        view === "cart" &&
+        dialog.open &&
+        !busy
+      )
+        drawCart();
+    })
+    .catch((e) => {
+      const el = $("#shipping-status");
+      if (el && shippingFingerprint() === key) el.textContent = e.message;
+    })
+    .finally(() => {
+      if (shippingRequest === key) shippingRequest = "";
+    });
+}
 let customerSession = null,
   wallet = null,
   useBonus = false;
@@ -487,6 +553,8 @@ function cartQuote(code) {
   return api("promo/quote", {
     mode: draft.mode,
     phone: draft.phone,
+    lat: draft.lat,
+    lng: draft.lng,
     code,
     items: lines().map(({ id, sizeId, qty, price }) => ({
       id,
@@ -500,12 +568,22 @@ function recommendOffers() {
   clearTimeout(quoteTimer);
   const seq = ++quoteRequest,
     root = $("#promo-options");
-  if (!root || !activeOffers().length || lines().some((x) => x.invalid)) return;
-  root.textContent = "Aksiyalar tekshirilmoqda…";
+  if (!root || lines().some((x) => x.invalid)) return;
+  if (!activeOffers().length) {
+    root.innerHTML = "<small>Hozircha faol promokodlar yo‘q.</small>";
+    return;
+  }
+  root.innerHTML = activeOffers()
+    .map(
+      (c) =>
+        `<div class="between"><span><b>${esc(c.code)}</b><small>${esc(c.title || (c.type === "percent" ? c.value + "% chegirma" : c.type === "fixed" ? money(c.value) + " chegirma" : "Bepul yetkazish"))}</small></span>${btn("use-promo:" + c.code, "Qo‘llash", "light")}</div>`,
+    )
+    .join("");
   quoteTimer = setTimeout(async () => {
     try {
       const { options } = await cartQuote("");
       if (!root.isConnected || seq !== quoteRequest) return;
+      if (!options.length) return;
       root.innerHTML = options
         .map(
           (o, i) =>
@@ -513,7 +591,7 @@ function recommendOffers() {
         )
         .join("");
     } catch (e) {
-      root.textContent = "Aksiyalarni tekshirib bo‘lmadi";
+      // Keep published offers visible even when the quote service is temporarily unavailable.
     }
   }, 130);
 }
@@ -745,6 +823,8 @@ function observeFooterMap() {
       footerMap = window.QaroqchiMaps.mount(target, {
         coords: [Number(target.dataset.lng), Number(target.dataset.lat)],
         restaurant: true,
+        satellite: true,
+        zoom: 18,
         editable: false,
       });
     },
@@ -870,7 +950,9 @@ function totals() {
     active?.type === "free_delivery" ||
     (r.free && sub - discount >= r.free)
       ? 0
-      : r.fee;
+      : r.deliveryPerKm
+        ? (currentShipping()?.fee ?? r.fee)
+        : r.fee;
   const allowed = wallet?.enabled
     ? Math.min(
         wallet.balance,
@@ -1051,7 +1133,7 @@ function drawCart() {
   const labels = ["", "Savat", "Qabul qilish", "Buyurtmani tekshiring"];
   const page =
     step === 1
-      ? `${items.map(({ p, s, qty, price, invalid }, i) => `<div class="line row">${p ? photo(p) : ""}<div class="grow stack"><div class="between"><b>${esc(p?.name || "Mavjud emas")}</b>${btn("remove:" + i, icon("trash-2", 18), "plain red", "Olib tashlash")}</div>${p?.components ? `<small>${esc(p.components)}</small>` : ""}${invalid ? '<span class="red">Mavjud emas</span>' : `<small>1 dona · ${money(price)}</small>`}${p && (p.sizes.length > 1 || (!s && p.sizes.length)) ? `<select aria-label="O‘lcham" data-item="${i}">${!s ? "<option disabled selected>O‘lchamni tanlang</option>" : ""}${p.sizes.map((z) => `<option value="${z.id}" ${z === s ? "selected" : ""}>${esc(z.label)}</option>`).join("")}</select>` : esc(s?.label)}<div class="between">${counter(qty, i)}<b>${s ? money(price * qty) : "—"}</b></div></div></div>`).join("")}<section class="extras promo-entry stack"><b>${icon("tag", 17)} Promokod</b><div class="row"><input name="code" maxlength="24" aria-label="Promokod" placeholder="Kodni kiriting" value="${esc(draft.code)}">${btn("promo", "Qo‘llash", "light")}</div>${promo ? btn("remove-promo", esc(promo.code) + " · Bekor qilish", "plain red full") : ""}<div id="promo-options" class="stack"></div></section>${sides()}`
+      ? `${items.map(({ p, s, qty, price, invalid }, i) => `<div class="line row">${p ? photo(p) : ""}<div class="grow stack"><div class="between"><b>${esc(p?.name || "Mavjud emas")}</b>${btn("remove:" + i, icon("trash-2", 18), "plain red", "Olib tashlash")}</div>${p?.components ? `<small>${esc(p.components)}</small>` : ""}${invalid ? '<span class="red">Mavjud emas</span>' : `<small>1 dona · ${money(price)}</small>`}${p && (p.sizes.length > 1 || (!s && p.sizes.length)) ? `<select aria-label="O‘lcham" data-item="${i}">${!s ? "<option disabled selected>O‘lchamni tanlang</option>" : ""}${p.sizes.map((z) => `<option value="${z.id}" ${z === s ? "selected" : ""}>${esc(z.label)}</option>`).join("")}</select>` : esc(s?.label)}<div class="between">${counter(qty, i)}<b>${s ? money(price * qty) : "—"}</b></div></div></div>`).join("")}<section class="extras promo-entry stack"><b>${icon("tag", 17)} Promokod</b><small>Tavsiya etilgan promokodlar</small><div id="promo-options" class="stack"></div><div class="row"><input name="code" maxlength="24" aria-label="Promokod" placeholder="Kodni kiriting" value="${esc(draft.code)}">${btn("promo", "Qo‘llash", "light")}</div>${promo ? btn("remove-promo", esc(promo.code) + " · Bekor qilish", "plain red full") : ""}</section>${sides()}`
       : step === 2
         ? `${locationFields()}${field("comment", "Yetkazish bo‘yicha izoh (ixtiyoriy)", 500)}`
         : `<section class="review-contact"><b>${esc(draft.name || "Mehmon")} · ${esc(draft.phone)}</b><p>${esc(draft.mode === "pickup" ? r.address : [draft.address, draft.apartment, draft.landmark].filter(Boolean).join(" · "))}</p>${esc(draft.comment)} ${btn("step-back", "Tahrirlash", "plain red")}</section>
@@ -1061,10 +1143,11 @@ function drawCart() {
     `<div class="order-wrap"><div class="cart-title">${btn(step === 1 ? "close" : "step-back", icon("chevron-left"), "round page-back", "Orqaga")}<h2>${labels[step]}</h2>${step === 1 && cart.length ? btn("clear", icon("trash-2", 18) + " Tozalash", "plain red", "Savatni bo‘shatish") : ""}</div>
  ${stepsBar(step)}
  ${activeNotice}
- ${!cart.length ? empty("Savat bo‘sh") : `<form id="checkout" class="stack" novalidate>${page}<section class="stack bill">${step === 1 && allowed ? btn("bonus", (useBonus ? "Bonusni olib tashlash" : "Bonus ishlatish") + " · " + money(allowed), "light") : ""}${bonus ? `<div class="between">Bonus<b>−${money(bonus)}</b></div>` : ""}${active ? `<b>${esc(active.code)} · Siz ${money(Math.max(0, discount + (draft.mode === "delivery" && !(r.free && sub >= r.free) ? r.fee : 0) - fee))} tejadingiz</b>` : ""}${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div>${draft.mode === "delivery" && !fee ? "<small>Beruniy hududida yetkazib berish bepul</small>" : ""}</section><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full sun" ${blocked || busy || (step === 3 && activeOrder) ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : step === 3 ? "Buyurtmani tasdiqlash" : "Davom etish"} · ${money(total)} ${icon("arrow-right", 17)}</button></div></form>`}</div>`,
+ ${!cart.length ? empty("Savat bo‘sh") : `<form id="checkout" class="stack" novalidate>${page}<section class="stack bill">${step === 1 && allowed ? btn("bonus", (useBonus ? "Bonusni olib tashlash" : "Bonus ishlatish") + " · " + money(allowed), "light") : ""}${bonus ? `<div class="between">Bonus<b>−${money(bonus)}</b></div>` : ""}${active ? `<b>${esc(active.code)} · Siz ${money(Math.max(0, discount + (draft.mode === "delivery" && !(r.free && sub >= r.free) ? (currentShipping()?.fee ?? r.fee) : 0) - fee))} tejadingiz</b>` : ""}${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${draft.mode === "delivery" && r.deliveryPerKm && !currentShipping() && fee ? "Manzil tanlang" : deliveryPrice(fee)}</b></div>${draft.mode === "delivery" ? `<small id="shipping-status">${currentShipping()?.meters != null ? (currentShipping().meters / 1000).toFixed(2) + " km · " : ""}${r.free && sub - discount >= r.free ? "Yetkazib berish bepul" : r.free ? "Bepul yetkazish uchun yana " + money(r.free - sub + discount) : ""}</small>` : ""}</section><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full sun" ${blocked || busy || (step === 3 && activeOrder) ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : step === 3 ? "Buyurtmani tasdiqlash" : "Davom etish"} · ${money(total)} ${icon("arrow-right", 17)}</button></div></form>`}</div>`,
     "order-page cart-sheet step-" + step,
   );
   recommendOffers();
+  refreshShipping();
 }
 function previousStep() {
   if (view === "location") return $('[data-act="location-back"]')?.click();
@@ -1415,8 +1498,21 @@ dialog.addEventListener("submit", async (e) => {
     f.phone.focus();
     return toast("Telefon raqamini kiriting. Masalan, 90 123 45 67");
   }
-  if (draft.mode === "delivery" && !draft.address)
+  if (
+    draft.mode === "delivery" &&
+    (!draft.address || (r.deliveryPerKm && !Number.isFinite(draft.lat)))
+  )
     return openLocationEditor(true);
+  if (draft.mode === "delivery" && r.deliveryPerKm && !currentShipping()) {
+    try {
+      await getDeliveryQuote();
+    } catch (err) {
+      failure(err);
+      return;
+    }
+    if (f.isConnected) drawCart();
+    return toast("Yetkazish narxi hisoblandi. Summani tekshiring.");
+  }
 
   if (promo && Date.parse(promo.expires_at) <= serverNow()) {
     promo = null;
@@ -1871,6 +1967,21 @@ actions(async (a, x, y, b) => {
       $("[name=address]", dialog).focus();
       return toast("To‘liq manzilni kiriting");
     }
+    if (r.deliveryPerKm && cart.length) {
+      if (!Number.isFinite(editing.lat) || !Number.isFinite(editing.lng))
+        return toast("Xaritadan aniq nuqtani belgilang");
+      b.disabled = true;
+      const key = shippingFingerprint(editing);
+      try {
+        await getDeliveryQuote(editing);
+      } catch (err) {
+        failure(err);
+        return;
+      } finally {
+        b.disabled = false;
+      }
+      if (!b.isConnected || key !== shippingFingerprint(editing)) return;
+    }
     if ($("[name=save_address]", dialog).checked) {
       b.disabled = true;
       try {
@@ -2095,16 +2206,28 @@ new ResizeObserver(([entry]) => {
     );
 }).observe($("#mobile"));
 function fitKeyboard() {
-  if (!viewport) return;
+  const height = viewport?.height ?? innerHeight;
   const keyboard = Math.max(
     0,
-    innerHeight - viewport.height - viewport.offsetTop,
+    innerHeight - height - (viewport?.offsetTop || 0),
   );
+  const focused = document.activeElement;
+  const editing =
+    dialog.open &&
+    dialog.contains(focused) &&
+    focused.matches("input, textarea, select");
   document.documentElement.style.setProperty("--keyboard", keyboard + "px");
-  if (keyboard > 60 && dialog.classList.contains("bottom-sheet")) setTall(true);
-  if (keyboard > 60 && dialog.contains(document.activeElement))
-    document.activeElement.scrollIntoView({ block: "nearest" });
+  document.documentElement.style.setProperty("--visible-height", height + "px");
+  dialog.classList.toggle("keyboard-editing", editing);
+  if (editing && dialog.classList.contains("bottom-sheet")) setTall(true);
+  if (editing)
+    requestAnimationFrame(() =>
+      focused.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
 }
+document.addEventListener("focusin", fitKeyboard);
+document.addEventListener("focusout", () => setTimeout(fitKeyboard, 100));
+window.addEventListener("resize", fitKeyboard);
 viewport?.addEventListener("resize", fitKeyboard);
 viewport?.addEventListener("scroll", fitKeyboard);
 new MutationObserver(setNavigation).observe(dialog, {

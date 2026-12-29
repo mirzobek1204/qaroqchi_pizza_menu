@@ -1,4 +1,4 @@
-const CACHE = "qaroqchi-static-v30-2";
+const CACHE = "qaroqchi-static-v31-1";
 const ASSETS = [
   "/",
   "/base.css",

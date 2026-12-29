@@ -1,7 +1,7 @@
 ﻿/* One loader per provider. Map instances belong to their visible container. */
 (function () {
   "use strict";
-  const BERUNIY = [60.739171875, 41.6900375];
+  const BERUNIY = [60.739834, 41.68721];
   let configPromise;
   const empty = () => ({ destroy() {} });
   const timeout = (promise, ms) =>
@@ -166,6 +166,7 @@
         cameraControl: false,
         center: { lat: options.coords[1], lng: options.coords[0] },
         zoom: options.zoom || 15,
+        mapTypeId: "satellite",
         mapTypeControl: !!options.editable,
         mapTypeControlOptions: {
           mapTypeIds: ["roadmap", "satellite", "hybrid"],
@@ -311,6 +312,34 @@
         })
         .on("load", () => (warning.hidden = loaded))
         .addTo(map);
+      const satellite = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxNativeZoom: 19,
+          maxZoom: 21,
+          keepBuffer: 1,
+          attribution:
+            "Imagery © Esri, Maxar, Earthstar Geographics and GIS User Community",
+        },
+      );
+      if (options.satellite || options.editable) {
+        map.removeLayer(tiles);
+        satellite.addTo(map);
+        let failures = 0;
+        satellite.on("tileerror", () => {
+          if (++failures >= 3 && map.hasLayer(satellite)) {
+            map.removeLayer(satellite);
+            tiles.addTo(map);
+          }
+        });
+        L.control
+          .layers(
+            { Satellite: satellite, "Oddiy xarita": tiles },
+            {},
+            { position: "topleft" },
+          )
+          .addTo(map);
+      }
       let gps;
       const move = (p, z) =>
         map.setView([p[1], p[0]], z ?? map.getZoom(), { animate: false });
@@ -566,7 +595,12 @@
           if (gps) instance.locate?.(gps);
           return;
         }
-        if (options.openFreeMap || (!cfg.key && !window.ymaps3))
+        if (
+          options.satellite ||
+          options.editable ||
+          options.openFreeMap ||
+          (!cfg.key && !window.ymaps3)
+        )
           return street();
         const api = await timeout(loadSdk(), 5000);
         if (!alive()) return;
