@@ -4,7 +4,7 @@ services:
     name: qaroqchi-pizza
     runtime: node
     branch: release/qaroqchi-pizza-v2
-    autoDeployTrigger: "off"
+    autoDeployTrigger: commit
     region: frankfurt
     plan: free
     buildCommand: npm ci --omit=dev && npm run build
