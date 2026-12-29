@@ -388,8 +388,9 @@ function updateBadge() {
   }
 }
 const activeOrderCount = () =>
-  orders.filter((o) => !["done", "cancelled", "rejected"].includes(o.status))
-    .length;
+  orders.filter(
+    (o) => !["done", "cancelled", "rejected", "refunded"].includes(o.status),
+  ).length;
 function featured(p) {
   return btn(
     "product:" + p.id,
@@ -997,6 +998,10 @@ function leavePage() {
   if (/^#(checkout|track)\//.test(location.hash))
     history.replaceState(null, "", location.pathname + location.search);
 }
+const currentActiveOrder = () =>
+  orders.find(
+    (o) => !["done", "cancelled", "rejected", "refunded"].includes(o.status),
+  );
 function drawCart() {
   view = "cart";
   if (!cart.length) step = 1;
@@ -1006,6 +1011,10 @@ function drawCart() {
       .then(() => QaroqchiMaps.prepare())
       .catch(() => {});
   const { items, sub, discount, fee, total, active, bonus, allowed } = totals();
+  const activeOrder = identityReady ? currentActiveOrder() : null;
+  const activeNotice = activeOrder
+    ? `<section class="active-checkout-notice stack" role="status"><b>Faol buyurtmangiz bor · #${esc(activeOrder.order_number)}</b><small>Yangi buyurtma berish uchun avvalgi buyurtma yakunlanishini kuting. Savatingiz saqlanadi.</small>${btn("ticket:" + activeOrder.id, "Buyurtmani kuzatish", "light full")}</section>`
+    : "";
   const minimum = sub < r.minimum ? "Minimal buyurtma " + money(r.minimum) : "";
   const blocked =
     r.reason || minimum || !r[draft.mode] || items.some((x) => x.invalid);
@@ -1021,7 +1030,8 @@ function drawCart() {
   sheet(
     `<div class="order-wrap"><div class="cart-title">${btn(step === 1 ? "close" : "step-back", icon("chevron-left"), "round page-back", "Orqaga")}<h2>${labels[step]}</h2>${step === 1 && cart.length ? btn("clear", icon("trash-2", 18) + " Tozalash", "plain red", "Savatni bo‘shatish") : ""}</div>
  ${stepsBar(step)}
- ${!cart.length ? empty("Savat bo‘sh") : `<form id="checkout" class="stack" novalidate>${page}<section class="stack bill">${step === 1 && allowed ? btn("bonus", (useBonus ? "Bonusni olib tashlash" : "Bonus ishlatish") + " · " + money(allowed), "light") : ""}${bonus ? `<div class="between">Bonus<b>−${money(bonus)}</b></div>` : ""}${active ? `<b>${esc(active.code)} · Siz ${money(Math.max(0, discount + (draft.mode === "delivery" && !(r.free && sub >= r.free) ? r.fee : 0) - fee))} tejadingiz</b>` : ""}${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div>${draft.mode === "delivery" && !fee ? "<small>Beruniy hududida yetkazib berish bepul</small>" : ""}</section><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full sun" ${blocked || busy ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : step === 3 ? "Buyurtmani tasdiqlash" : "Davom etish"} · ${money(total)} ${icon("arrow-right", 17)}</button></div></form>`}</div>`,
+ ${activeNotice}
+ ${!cart.length ? empty("Savat bo‘sh") : `<form id="checkout" class="stack" novalidate>${page}<section class="stack bill">${step === 1 && allowed ? btn("bonus", (useBonus ? "Bonusni olib tashlash" : "Bonus ishlatish") + " · " + money(allowed), "light") : ""}${bonus ? `<div class="between">Bonus<b>−${money(bonus)}</b></div>` : ""}${active ? `<b>${esc(active.code)} · Siz ${money(Math.max(0, discount + (draft.mode === "delivery" && !(r.free && sub >= r.free) ? r.fee : 0) - fee))} tejadingiz</b>` : ""}${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div>${draft.mode === "delivery" && !fee ? "<small>Beruniy hududida yetkazib berish bepul</small>" : ""}</section><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full sun" ${blocked || busy || (step === 3 && activeOrder) ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : step === 3 ? "Buyurtmani tasdiqlash" : "Davom etish"} · ${money(total)} ${icon("arrow-right", 17)}</button></div></form>`}</div>`,
     "order-page cart-sheet step-" + step,
   );
   recommendOffers();
@@ -1075,7 +1085,8 @@ document.addEventListener("keydown", (e) => {
     window.qpBack();
   }
 });
-const finished = (o) => ["done", "cancelled", "rejected"].includes(o.status);
+const finished = (o) =>
+  ["done", "cancelled", "rejected", "refunded"].includes(o.status);
 function progress(o) {
   const pickup = o.mode === "pickup";
   const stages = [
@@ -1484,7 +1495,9 @@ dialog.addEventListener("submit", async (e) => {
     f.inert = false;
     submit.textContent = label;
     submit.disabled = false;
-    if (err.status === 409) {
+    if (err.code === "ACTIVE_ORDER") {
+      await refresh("orders");
+    } else if (err.status === 409) {
       if (useBonus) {
         useBonus = false;
         step = 1;
@@ -2001,6 +2014,7 @@ async function refresh(event = "sync") {
         if (customerSession) void loadWallet().catch(failure);
         if (dialog.open && view === "orders") track();
         if (dialog.open && view === "ticket") track(ticketId);
+        if (dialog.open && view === "cart" && !busy) drawCart();
       }
       updateBadge();
     }

@@ -112,7 +112,10 @@ test("Settings API persists, validates location and rejects new orders while clo
   const original = checkout();
   assert.equal((await req("orders", original, guest)).status, 201);
   assert.equal((await post(schedule)).status, 200);
-  assert.equal((await req("orders", checkout(), guest)).status, 409);
+  assert.equal(
+    (await req("orders", checkout(), (await req("menu")).cookie)).status,
+    409,
+  );
   assert.equal((await req("orders", original, guest)).status, 200);
   const r = (await req("menu")).data.restaurant;
   assert.ok(r.reason && r.nextOpening > now);
@@ -135,11 +138,17 @@ test("Settings API persists, validates location and rejects new orders while clo
     (await post({ ...schedule, automatic: false, pause: 30 })).status,
     200,
   );
-  assert.equal((await req("orders", checkout(), guest)).status, 409);
+  assert.equal(
+    (await req("orders", checkout(), (await req("menu")).cookie)).status,
+    409,
+  );
   assert.equal(
     (await post({ ...schedule, automatic: false, pause: 0 })).status,
     200,
   );
-  assert.equal((await req("orders", checkout(), guest)).status, 201);
+  assert.equal(
+    (await req("orders", checkout(), (await req("menu")).cookie)).status,
+    201,
+  );
   await post(initial);
 });

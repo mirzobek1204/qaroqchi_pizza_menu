@@ -80,7 +80,11 @@ async function api(path, body) {
     );
   });
   if (!response.ok)
-    throw Object.assign(Error(data.error), { status: response.status });
+    throw Object.assign(Error(data.error), {
+      status: response.status,
+      code: data.code,
+      activeOrderId: data.activeOrderId,
+    });
   return data;
 }
 function toast(message) {

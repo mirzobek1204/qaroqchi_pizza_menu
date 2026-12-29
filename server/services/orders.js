@@ -304,6 +304,29 @@ async function create(owner, b, reqCustomerId = null) {
       check(existing.digest === digest, "So‘rov o‘zgargan", 409);
       return { id: existing.id, repeat: true };
     }
+    // Run under the existing transaction lock, after idempotency recovery
+    // and before any counters, promotion or bonus balances are changed.
+    const active = await db
+      .prepare(
+        "SELECT id FROM orders WHERE " +
+          (reqCustomerId != null
+            ? "customer_id=?"
+            : "owner=? AND customer_id IS NULL") +
+          " AND status NOT IN ('done','cancelled','rejected','refunded') ORDER BY id DESC LIMIT 1",
+      )
+      .get(reqCustomerId ?? owner);
+    if (active)
+      throw Object.assign(
+        new Error(
+          "Faol buyurtmangiz bor. Yangi buyurtma berish uchun avvalgi buyurtma yakunlanishini kuting.",
+        ),
+        {
+          status: 409,
+          safe: true,
+          code: "ACTIVE_ORDER",
+          activeOrderId: active.id,
+        },
+      );
     const { restaurant: r, products } = await buildMenu();
     check(!r.reason, r.reason, 409);
     const { mode, lat = null, lng = null } = b;

@@ -12,7 +12,7 @@
     "seed": "node server/seed.js",
     "admin": "node server/admin.js",
     "backup": "node server/backup.js",
-    "test": "node --test test/api.test.js test/v23.test.js test/continuation.test.js test/hours.test.js test/reports.test.js test/management.test.js test/v30.test.js",
+    "test": "node --test test/api.test.js test/v23.test.js test/continuation.test.js test/hours.test.js test/reports.test.js test/management.test.js test/v30.test.js test/active-order.test.js",
     "test:relay": "node test/relay.js",
     "e2e:latency": "node test/latency.js",
     "e2e:recovery": "node test/recovery.js",

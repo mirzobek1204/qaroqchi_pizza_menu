@@ -149,7 +149,7 @@ const badging = run(sdk("aapt.exe"), "dump", "badging", aligned).split("\n")[0];
 console.log(badging);
 if (
   !badging.includes(
-    "name='com.qaroqchipizza.app' versionCode='3' versionName='1.0.2'",
+    "name='com.qaroqchipizza.app' versionCode='4' versionName='2.0.0'",
   )
 )
   throw Error("Invalid package");
@@ -178,15 +178,17 @@ java(
   signed,
   aligned,
 );
+const expected = fs.readFileSync("android/signing-certificate.sha256", "utf8").trim();
+if (!/^[a-f0-9]{64}$/.test(expected)) throw Error("Invalid pinned signer");
 const check = java("apksigner", "verify", "--verbose", "--print-certs", signed);
 if (
   !check.includes(
-    "Signer #1 certificate SHA-256 digest: e7e01e61b9e36d632e7bb1d6448f4a249e5a4b98c987051ac927654271b3df4f",
+    "Signer #1 certificate SHA-256 digest: " + expected,
   ) ||
   !check.includes("Verified using v2 scheme (APK Signature Scheme v2): true")
 )
-  throw Error("V1.0.0 signing certificate required");
-const dest = "Qaroqchi-Pizza-v1.0.2.apk";
+  throw Error("Pinned V2.0.0 signing certificate required");
+const dest = "Qaroqchi-Pizza-v2.0.0.apk";
 fs.copyFileSync(signed, dest, fs.constants.COPYFILE_EXCL);
 console.log(
   dest,

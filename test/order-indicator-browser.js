@@ -18,7 +18,9 @@ const order = (key = randomUUID()) => ({
 (async () => {
   const app = await start();
   const browser = await chromium.launch({
-    channel: process.env.QP_BROWSER || "chrome",
+    ...(process.env.QP_BROWSER_PATH
+      ? { executablePath: process.env.QP_BROWSER_PATH }
+      : { channel: process.env.QP_BROWSER || "chrome" }),
   });
   const admin = await request.newContext();
   try {
@@ -33,7 +35,7 @@ const order = (key = randomUUID()) => ({
     assert.equal(await indicator.getAttribute("aria-label"), "Buyurtmalar");
     assert.equal(await indicator.locator(".order-badge").isHidden(), true);
 
-    for (let i = 1; i <= 2; i++) {
+    for (let i = 1; i <= 1; i++) {
       const response = await ctx.request.post(app.url + "/api/orders", {
         data: order(),
       });
@@ -58,6 +60,27 @@ const order = (key = randomUUID()) => ({
       );
     }
 
+    const duplicate = await ctx.request.post(app.url + "/api/orders", {
+      data: order(),
+    });
+    assert.equal(duplicate.status(), 409);
+    assert.equal((await duplicate.json()).code, "ACTIVE_ORDER");
+    await page.click('[data-act="add:1"]');
+    await page.click('[data-act="cart"]');
+    await page.waitForSelector(".active-checkout-notice");
+    assert.ok(
+      await page.getByText("Buyurtmani kuzatish", { exact: true }).isVisible(),
+    );
+    await page.click("#checkout .sticky button");
+    await page.click('[data-act="mode:pickup"]');
+    await page.fill("#checkout [name=phone]", "901112233");
+    await page.fill("#checkout [name=name]", "Indicator test");
+    await page.click("#checkout .sticky button");
+    await page.waitForSelector(".step-3");
+    assert.equal(
+      await page.locator("#checkout .sticky button").isDisabled(),
+      true,
+    );
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(
       await indicator
@@ -68,7 +91,7 @@ const order = (key = randomUUID()) => ({
 
     await page.reload();
     await page.waitForFunction(
-      () => document.querySelector("#mobile .order-badge")?.textContent === "2",
+      () => document.querySelector("#mobile .order-badge")?.textContent === "1",
     );
 
     const login = await admin.post(app.url + "/api/admin/login", {
@@ -91,22 +114,20 @@ const order = (key = randomUUID()) => ({
         200,
       );
     await page.waitForFunction(
-      () => document.querySelector("#mobile .order-badge")?.textContent === "1",
-    );
-    const cancelled = await admin.post(app.url + "/api/admin/orders/2", {
-      data: { status: "cancelled", reason: "Sinov" },
-    });
-    assert.equal(cancelled.status(), 200, await cancelled.text());
-    await page.waitForFunction(
       () => document.querySelector("#mobile .order-badge")?.hidden === true,
     );
     assert.equal(await indicator.getAttribute("aria-label"), "Buyurtmalar");
+    assert.equal(await page.locator(".active-checkout-notice").count(), 0);
+    assert.equal(
+      await page.locator("#checkout .sticky button").isEnabled(),
+      true,
+    );
     assert.equal(
       await indicator.evaluate((el) => el.classList.contains("has-active")),
       false,
     );
     console.log(
-      "PASS active-order indicator zero, one, multiple, refresh and status removal",
+      "PASS active-order indicator zero, one, duplicate rejection, checkout notice, refresh and status removal",
     );
   } finally {
     await admin.dispose();

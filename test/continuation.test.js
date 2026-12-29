@@ -213,7 +213,7 @@ test("Fixed promos, Tashkent scheduling, phone and quota limits, history, archiv
       await req(
         "orders",
         { ...order("FIX", 37000), phone: "+998900001213" },
-        guest,
+        (await req("menu")).cookie,
       )
     ).status,
     201,

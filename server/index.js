@@ -585,6 +585,9 @@ app.use((err, req, res, next) => {
       }),
     );
   res.status(status).json({
+    ...(err.safe && err.code === "ACTIVE_ORDER"
+      ? { code: "ACTIVE_ORDER", activeOrderId: err.activeOrderId }
+      : {}),
     error: err.safe
       ? err.message
       : status === 413

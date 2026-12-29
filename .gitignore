@@ -74,3 +74,7 @@ public/assets/leaflet/
 # npm run build outputs
 public/assets/leaflet.*
 public/assets/small/
+
+# Private Android 2.x signing backup; never version control credentials
+qaroqchi-release-password.txt
+Qaroqchi-Pizza-PRIVATE-Signing-Backup.zip

@@ -22,9 +22,17 @@ fi
 "$BUILD_TOOLS/d8" --min-api 24 --lib "$ANDROID_JAR" --output "$out" "$out"/classes/com/qaroqchipizza/app/*.class
 (cd "$out" && zip -q unsigned.apk classes.dex)
 "$BUILD_TOOLS/zipalign" -f 4 "$out/unsigned.apk" "$out/aligned.apk"
-apk="${APK_OUTPUT:-Qaroqchi-Pizza-v1.0.2.apk}"
-"$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASS_FILE" --ks-key-alias qaroqchi --v4-signing-enabled false --out "$apk" "$out/aligned.apk"
-"$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee "$out/signing.txt"
-grep -Fq 'Signer #1 certificate SHA-256 digest: e7e01e61b9e36d632e7bb1d6448f4a249e5a4b98c987051ac927654271b3df4f' "$out/signing.txt"
+apk="${APK_OUTPUT:-Qaroqchi-Pizza-v2.0.0.apk}"
+expected=$(tr -d '\r\n' < android/signing-certificate.sha256)
+[[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+[[ ! -e "$apk" ]] || { echo "Refusing to overwrite APK" >&2; exit 1; }
+signed="$out/signed.apk"
+"$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASS_FILE" --ks-key-alias qaroqchi --v4-signing-enabled false --out "$signed" "$out/aligned.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$signed" | tee "$out/signing.txt"
+grep -Fq "Signer #1 certificate SHA-256 digest: $expected" "$out/signing.txt"
+grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$out/signing.txt"
+"$BUILD_TOOLS/zipalign" -c 4 "$signed"
+"$BUILD_TOOLS/aapt" dump badging "$signed" | grep -F "name='com.qaroqchipizza.app' versionCode='4' versionName='2.0.0'"
+cp -n "$signed" "$apk"
 "$BUILD_TOOLS/aapt" dump badging "$apk" | head -12 || true
 sha256sum "$apk"
