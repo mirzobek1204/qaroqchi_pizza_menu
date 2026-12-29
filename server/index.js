@@ -16,6 +16,8 @@ const { db, pg, tx } = require("./db");
 if (!pg) require("./migrate")();
 const app = express(),
   prod = process.env.NODE_ENV === "production";
+const legacyFixture =
+  process.env.NODE_ENV === "test" && process.env.QP_LEGACY_FIXTURE === "1";
 const yandexAssets =
   "https://yastatic.net/s3/front-maps-static/maps-front-jsapi-3/";
 app.disable("x-powered-by");
@@ -156,7 +158,7 @@ function rememberMenu(data) {
   expires = at + 60000;
 }
 app.get("/", (req, res) => {
-  const seed = Date.now() < expires ? preview : "";
+  const seed = legacyFixture && Date.now() < expires ? preview : "";
   res
     .set("Cache-Control", "no-cache")
     .type("html")
@@ -234,7 +236,11 @@ app.post("/api/places", limit(90), async (req, res, next) => {
   const controller = new AbortController();
   res.once("close", () => controller.abort());
   try {
-    res.json(await places.lookup(req.body, controller.signal));
+    if (!legacyFixture)
+      settings.check(await customer.current(req), "Profilga kiring", 401);
+    res
+      .set("Cache-Control", "no-store")
+      .json(await places.lookup(req.body, controller.signal));
   } catch (err) {
     next(err);
   }
@@ -250,6 +256,49 @@ const { stream, notify, stamp, listen, revoke } = require("./services/events");
 const { record, history } = require("./services/activity");
 const wrap = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
+app.post(
+  "/api/customer/register",
+  limit(12),
+  wrap(async (req, res) => {
+    const legacy = auth.read(req, "qp_guest");
+    await customer.register(req, res, legacy ? auth.hash(legacy) : null);
+    notify("customers");
+  }),
+);
+app.post(
+  "/api/customer/recovery",
+  limit(6),
+  wrap(auth.guest),
+  wrap(customer.recovery),
+);
+if (!legacyFixture) {
+  app.use(["/api/customer/request-code", "/api/customer/verify"], (req, res) =>
+    res.status(404).json({ error: "SMS orqali kirish o‘chirilgan" }),
+  );
+  app.use(
+    ["/api/menu", "/api/orders", "/api/promo", "/api/events", "/api/delivery"],
+    wrap(async (req, res, next) => {
+      const account = await customer.attach(req);
+      settings.check(account, "Avval ro‘yxatdan o‘ting", 401);
+      res.set("Cache-Control", "private, no-store");
+      next();
+    }),
+  );
+}
+const quoteSession = (req) =>
+  auth.hash(auth.read(req, "qp_customer") || req.owner);
+app.post(
+  "/api/delivery/quote",
+  limit(24),
+  wrap(auth.guest),
+  wrap(async (req, res) =>
+    res
+      .set("Cache-Control", "no-store")
+      .json(
+        await orders.deliveryQuote(req.body, req.customerId, quoteSession(req)),
+      ),
+  ),
+);
 app.use("/api/menu", wrap(auth.guest), require("./routes/menu"));
 app.post(
   "/api/promo/quote",
@@ -313,7 +362,12 @@ app.post(
       auth.read(req, "qp_guest"),
       "Cookie fayllarini yoqing va sahifani yangilang",
     );
-    const result = await orders.create(req.owner, req.body, req.customerId);
+    const result = await orders.create(
+      req.owner,
+      req.body,
+      req.customerId,
+      quoteSession(req),
+    );
     if (!result.repeat) {
       notify("order", result.id, req.owner, stamp());
       if (req.body.promo) notify("menu");
@@ -398,6 +452,9 @@ app.get(
   }),
   wrap(async (req, res) =>
     res.json({
+      registrationRequired: !legacyFixture,
+      canImportOrders:
+        !legacyFixture && !req.customer && !!auth.read(req, "qp_guest"),
       otpRules: customer.otpRules,
       customer: req.customer ? await customer.profile(req.customer) : null,
       ...(process.env.DEMO === "1" &&
@@ -417,7 +474,7 @@ app.post(
   "/api/customer/profile",
   wrap(auth.guest),
   wrap(async (req, res) => {
-    settings.check(req.customer, "Avval telefonni tasdiqlang", 401);
+    settings.check(req.customer, "Profilga kiring", 401);
     res.json({
       ok: true,
       customer: await customer.update(req.customer, req.body),
@@ -458,6 +515,7 @@ app.get(
         status,
         q,
         mode,
+        payment: req.query.payment,
         feed: feed === "1",
       }),
     );
@@ -471,6 +529,31 @@ app.get(
     });
     settings.check(order, "Topilmadi", 404);
     res.json(order);
+  }),
+);
+app.post(
+  "/api/admin/orders/:id/estimate",
+  wrap(async (req, res) => {
+    const id = settings.int(+req.params.id, 1);
+    const prep = settings.int(req.body.prep, 1, 360),
+      travel = settings.int(req.body.travel, 0, 360);
+    const owner = await tx(async () => {
+      const row = await db
+        .prepare("SELECT owner,mode,status FROM orders WHERE id=?")
+        .get(id);
+      settings.check(
+        row && !["done", "cancelled"].includes(row.status),
+        "Faol buyurtmani tanlang",
+        409,
+      );
+      await db
+        .prepare("UPDATE orders SET prep_minutes=?,travel_minutes=? WHERE id=?")
+        .run(prep, row.mode === "pickup" ? null : travel, id);
+      await record("estimate", id, req.adminId, { prep, travel });
+      return row.owner;
+    });
+    notify("order", id, owner);
+    res.json({ ok: true });
   }),
 );
 app.post(

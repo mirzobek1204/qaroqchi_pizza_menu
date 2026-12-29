@@ -184,6 +184,7 @@ async function checkPromo(rawCode, context = {}) {
   return {
     ok: true,
     promo: {
+      revision: p.revision || 0,
       code: p.code,
       productIds,
       categoryIds,

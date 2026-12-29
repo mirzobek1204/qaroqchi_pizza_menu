@@ -1,3 +1,10 @@
+# 3.1.0 · Android 2.0.3 (7) · 2026-12-29
+
+[Joriy holat va ishga tushirish](HANDOFF.md). Node 24+, `npm.cmd run build`, `npm.cmd run preview:local`. Izolyatsiyalangan preview Google demo kalitini ishlatadi. Production uchun alohida brauzer va server kalitlari zarur.
+
+Restoran 41.687210, 60.739834. Yo‘l haqi avtomobil yo‘lining butun metrlariga asoslanadi. Asosiy haq va kilometr narxini admin belgilaydi. Masofa oralig‘ining yuqori chegarasi kiradi. Taqiqlangan oraliq va maksimal masofa hatto bepul buyurtmaga ham amal qiladi. Butun hisob oxirida berilgan so‘m qadamiga yuqoriga yaxlitlanadi. Mahsulotlar summasi promodan keyin, bonus sarfi va yetkazishdan oldin 80 000 so‘mga yetsa yetkazish bepul. Kilometr narxi kiritilmaguncha 0. Narx tasdig‘i besh daqiqa amal qiladi. Route xatosida manzilni tuzating yoki olib ketishni tanlang.
+---
+
 # Qaroqchi Pizza V3.0
 
 The existing Express application serves the Uzbek storefront, admin panel and API. PostgreSQL is the release database. The Java Android app bundles the customer frontend and connects to the API. Checkout accepts cash only.

@@ -53,6 +53,8 @@ function metrics({ stats: s }) {
     ["Bekor qilingan", s.cancelled],
     ["O‘rtacha chek", s.average == null ? "—" : money(s.average)],
     ["Mijozlar", s.customers],
+    ["O‘rtacha tayyorlash", s.avgPrep == null ? "—" : s.avgPrep + " daq."],
+    ["O‘rtacha yetkazish", s.avgDrive == null ? "—" : s.avgDrive + " daq."],
     ["Qaytgan mijozlar", s.returning],
     ["Baho · " + s.reviews, s.rating ? "★ " + s.rating.toFixed(2) : "—"],
     ["Yetkazish", s.delivery],
@@ -219,6 +221,10 @@ async function loadList() {
   const el = $("#list");
   if (!el) return;
   const seq = ++listSeq;
+  if (page === "orders" && !orderFilters()) {
+    el.innerHTML = board(all);
+    return;
+  }
   const p = page === "orders" ? orderPage : pages[page];
   const params = new URLSearchParams({ page: p });
   for (const f of $$("#search [name]"))
@@ -308,16 +314,16 @@ function soundForm() {
   return `<div class="stack"><h3>Bildirishnomalar</h3><small>Yangi buyurtma ochib ko‘rilmaguncha signal har 3 soniyada takrorlanadi. Brauzerni ochiq saqlang.</small>${select("tone", "Signal", Object.entries(tones), tone)}<label>Ovoz balandligi <output>${volume}%</output><input type="range" name="volume" value="${volume}" min="0" max="100"></label><div class="row">${btn(enabled && !mute ? "mute" : "enable", !enabled || mute ? "Ovozni yoqish" : "Ovozni o‘chirish", "light")}${btn("test", "Ovozni sinash", "primary")}</div></div>`;
 }
 function orderActions(o) {
-  return `<div id="order-actions">${Object.entries(
+  return `<div id="order-actions">${o.status === "new" && !o.admin_seen ? btn("ack:" + o.id, "Xabarni tasdiqlash", "light full") : ""}${deadline(o)}${live(o) ? `<details><summary>Vaqtni belgilash</summary><label>Tayyorlash (daqiqa)<input id="prep" type="number" min="1" max="360" list="times" value="${o.prep_minutes || ""}"></label><datalist id="times">${[10, 15, 20, 30, 45, 60].map((m) => '<option value="' + m + '">').join("")}</datalist>${o.mode === "delivery" ? '<label>Yetkazish (daqiqa)<input id="travel" type="number" value="' + (o.travel_minutes || 0) + '"></label>' : ""}${btn("estimate:" + o.id, "Vaqtni saqlash", "light")}</details>` : ""}${Object.entries(
     o.timeline || { new: o.created_at, [o.status]: o.updated_at },
   )
     .map(
-      ([status, time]) =>
-        `<div class="between"><span>${statusText({ ...o, status })}</span><small>${localStamp(time)}</small></div>`,
+      ([status, time], i, rows) =>
+        `<div class="between"><span>${statusText({ ...o, status })}</span><small>${localStamp(time)}${rows[i + 1] ? " · " + Math.floor((Date.parse(rows[i + 1][1]) - Date.parse(time)) / 60000) + " daq." : ""}</small></div>`,
     )
     .join(
       "",
-    )}${o.cancel_reason ? '<p class="red">' + esc(o.cancel_reason) + "</p>" : ""}${live(o) ? btn("advance:" + o.id + ":" + steps(o)[steps(o).indexOf(o.status) + 1], o.status === "new" ? "Buyurtmani qabul qilish" : "Keyingi holat", "primary full") : ""}${btn("print", icon("printer", 17) + "Chekni chop etish", "light full")}</div>`;
+    )}${o.cancel_reason ? '<p class="red">' + esc(o.cancel_reason) + "</p>" : ""}${live(o) ? btn("advance:" + o.id + ":" + steps(o)[steps(o).indexOf(o.status) + 1], o.status === "new" ? "Buyurtmani qabul qilish" : "Keyingi holat", "primary full") : ""}${btn("print", icon("printer", 17) + "Chek chiqarish", "light full")}</div>`;
 }
 function statusUpdate(order) {
   if (order?.id !== detailOrder?.id || !$("#order-actions")) return;
@@ -348,6 +354,12 @@ function orderAlerts() {
   badges();
 }
 function updateRows(o) {
+  if (page === "orders" && !orderFilters() && $("#list")) {
+    const scroll = $$(".lane").map((el) => el.scrollTop);
+    $("#list").innerHTML = board(all);
+    $$(".lane").forEach((el, i) => (el.scrollTop = scroll[i] || 0));
+    return;
+  }
   const root =
     page === "home"
       ? $("#recent")
@@ -396,7 +408,7 @@ async function delta(event) {
       return;
     all = [o, ...all.filter((x) => x.id !== o.id)]
       .sort((a, b) => b.id - a.id)
-      .filter((v, i) => i < 36 || v.status === "new");
+      .filter((v, i) => i < 36 || live(v));
     orderAlerts();
     updateRows(o);
     statusUpdate(o);

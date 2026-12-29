@@ -100,7 +100,7 @@ function failure(e) {
   toast(
     e.status
       ? e.message
-      : e.name === "AbortError"
+      : e.name === "AbortError" || e.name === "TimeoutError"
         ? "Server javobi uzoq davom etdi. Qayta urinib ko‘ring."
         : "Serverga ulanib bo‘lmadi. Internetni tekshiring va qayta urinib ko‘ring.",
   );
@@ -227,6 +227,7 @@ dialog.addEventListener("keydown", (e) => {
   }
 });
 function closeSheet() {
+  if (dialog.dataset.locked === "true") return;
   dialog.close();
 }
 dialog.addEventListener("click", (e) => {
@@ -412,3 +413,56 @@ function ask(title, yes, no = "Ortga qaytish") {
     box.showModal();
   });
 }
+
+function km(meters) {
+  return (meters / 1000).toFixed(2).replace(".", ",") + " km";
+}
+
+function orderDeadline(o) {
+  if (["cancelled", "done"].includes(o.status)) return "";
+  const start = o.timeline?.preparing || o.timeline?.accepted || o.created_at;
+  const prep = o.prep_minutes
+    ? Date.parse(start) + 60000 * o.prep_minutes
+    : null;
+  const travel =
+    o.travel_minutes && o.mode === "delivery"
+      ? (Date.parse(o.timeline?.delivering || o.timeline?.ready) || prep || 0) +
+        o.travel_minutes * 60000
+      : null;
+  const end = o.status === "delivering" || o.status === "ready" ? travel : prep;
+  return { end, prep, travel };
+}
+function deadline(o) {
+  const { end, prep, travel } = orderDeadline(o) || {};
+  if (!end || end < 1e12) return "";
+  return (
+    '<small class="deadline" data-end="' +
+    end +
+    '">' +
+    (prep && !o.timeline?.ready
+      ? "Tayyor bo‘lishi " + localStamp(prep).slice(-5) + " · "
+      : "") +
+    (travel ? "Yetib borishi " + localStamp(travel).slice(-5) + " · " : "") +
+    "<b>" +
+    remainingTime(end) +
+    "</b></small>"
+  );
+}
+function remainingTime(end) {
+  const m = Math.ceil((end - serverNow()) / 60000);
+  return m <= 0 ? "Kechikmoqda · " + -m + " daqiqa" : m + " daqiqa qoldi";
+}
+function tickDeadlines() {
+  for (const el of $$("[data-end]")) {
+    const end = +el.dataset.end;
+    el.dataset.urgency =
+      end <= serverNow()
+        ? "late"
+        : end < serverNow() + 300000
+          ? "soon"
+          : "normal";
+    el.querySelector("b").textContent = remainingTime(end);
+  }
+}
+setInterval(tickDeadlines, 10000);
+document.addEventListener("visibilitychange", tickDeadlines);

@@ -71,7 +71,7 @@ async function dump(db) {
       await c.query("SELECT version FROM schema_migrations ORDER BY version")
     ).rows;
     const version = rows.at(-1)?.version;
-    if (![1, 2, 3, 4].includes(version)) throw Error("Unknown schema");
+    if (![1, 2, 3, 4, 5].includes(version)) throw Error("Unknown schema");
     const live = tables
       .filter(
         (t) =>
@@ -92,6 +92,8 @@ async function dump(db) {
   return file;
 }
 function read(file) {
+  if (file.endsWith(".dpapi"))
+    return require("./secure-snapshot").readProtected(file);
   const data = JSON.parse(fs.readFileSync(file, "utf8"));
   if (data.checksum !== checksum) throw Error("Schema mismatch");
   for (const row of data.rows.media)

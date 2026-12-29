@@ -4,7 +4,9 @@ const start = require("./fixture"),
   assert = require("node:assert/strict");
 (async () => {
   const app = await start();
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await chromium.launch({
+    channel: process.env.QP_BROWSER || "chrome",
+  });
   const errors = [];
   try {
     const p = await browser.newPage({

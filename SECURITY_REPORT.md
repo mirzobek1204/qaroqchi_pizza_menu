@@ -1,3 +1,12 @@
+# 3.1.0 · Android 2.0.3 (7) · 2026-12-29
+
+Ikkala DPAPI nusxasi faqat lokal, himoyalangan PostgreSQL’da tiklandi. Tekshiruv tranzaksiyasi bekor qilinib, vaqtinchalik klaster o‘chirildi. Neon’da faqat o‘qish amallari bajarildi. Bir xil telefonli ikki profilning buyurtma tarixi ajratilishi va ikki oynada sessiya yopilishi tekshirildi. [Joriy cheklovlar](HANDOFF.md).
+
+Har bir yangi ro‘yxat alohida mijoz identifikatorini oladi. Tasdiqlanmagan raqam contact_phone ustunida. Telefon orqali tarix ochilmaydi. 30 kunlik HttpOnly sessiya, ishlab chiqarishda Secure. Profilni tiklash kaliti faqat xesh shaklida saqlanadi va bir marta ishlaydi. Tiklash avvalgi sessiyalarni tugatadi. Tasdiqlanmagan raqam bilan aksiya suiiste’moli xavfi saqlanadi.
+
+Server narxni qayta hisoblaydi va imzolangan narx, manzil, sessiya, promo, savat va tarifni tekshiradi. QP_SUPER_ADMIN_ID aniq ko‘rsatilmasa yakuniy olib tashlash bloklanadi. Parolni qayta kiritish, tanlov va tasdiq zarur. Faqat yakunlangan yoki bekor qilingan buyurtmalar, 100 tagacha. Mustaqil nusxa, asl moliyaviy satrlar, mijoz tarixi va audit qoladi. Jismoniy o‘chirish bajarilmaydi. [Reliz cheklovlari](HANDOFF.md).
+---
+
 # Security review · V3.0 local candidate
 
 ## Scope and fixes

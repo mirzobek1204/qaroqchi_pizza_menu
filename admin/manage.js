@@ -19,10 +19,12 @@ function archivePage() {
       [
         ["0", "Yozuvlar"],
         ["1", "Arxiv"],
+        ["2", "O‘chirilgan buyurtmalar"],
       ],
       "0",
     ) +
     field("archive_search", "Qidiruv", "") +
+    '<div id="archive-period" class="row"><label>Boshlanish<input type="date" id="from-day"></label><label>Tugash<input type="date" id="to-day"></label></div>' +
     '<div class="row"><button id="choose">Hammasini tanlash</button><button id="reset-selection">Tozalash</button></div><small>Amal tanlangan yozuvlarga qo‘llanadi. Moliyaviy tarix saqlanadi.</small><div id="selection" class="stack"></div><div id="archive-actions" class="stack"></div></section>'
   );
 }
@@ -35,6 +37,11 @@ async function loadArchive() {
     loadArchive().catch(failure);
   $("#selection").textContent = "Yuklanmoqda…";
   $("#archive-actions").replaceChildren();
+  $("#archive-period").hidden = kind !== "orders" || state === "1";
+  if (kind !== "orders" && state === "2") {
+    $("[name=state]", root).value = "0";
+    return loadArchive();
+  }
   const items = await api("admin/archive?kind=" + kind + "&archived=" + state);
   if (
     !root.isConnected ||
@@ -47,6 +54,14 @@ async function loadArchive() {
   function filterRows() {
     out.innerHTML =
       items
+        .filter(
+          (i) =>
+            kind !== "orders" ||
+            state === "1" ||
+            (["done", "cancelled"].includes(i.status) &&
+              i.order_day >= $("#from-day").value &&
+              i.order_day <= ($("#to-day").value || "9999-12-31")),
+        )
         .filter(
           (i) =>
             String(i.label || "")
@@ -66,19 +81,24 @@ async function loadArchive() {
         )
         .join("") || "<small>Yozuvlar topilmadi</small>";
   }
-  search.oninput = filterRows;
+  search.oninput = $("#from-day").onchange = $("#to-day").onchange = filterRows;
   filterRows();
   $("#choose").onclick = () =>
     $$("input", out).forEach((i) => (i.checked = true));
   $("#reset-selection").onclick = () =>
     $$("input", out).forEach((i) => (i.checked = false));
   $("#archive-actions").innerHTML =
-    state === "0"
-      ? '<button class="primary" value="archive">Arxivga o‘tkazish</button>'
-      : '<button class="primary" value="restore">Tiklash</button>' +
-        (["android", "banners", "categories"].includes(kind)
-          ? '<button class="red" value="purge">Butunlay o‘chirish</button>'
-          : "");
+    state === "2"
+      ? '<button value="unhide">Tiklash</button><label>Butunlay olib tashlash uchun bosh administrator paroli<input type="password" autocomplete="current-password" id="reauth"></label><button class="red" value="remove">Ish ro‘yxatidan butunlay olib tashlash</button>'
+      : state === "0"
+        ? '<button class="primary" value="archive">Arxivga o‘tkazish</button>' +
+          (kind === "orders"
+            ? '<button value="hide">O‘chirilganlarga o‘tkazish</button>'
+            : "")
+        : '<button class="primary" value="restore">Tiklash</button>' +
+          (["android", "banners", "categories"].includes(kind)
+            ? '<button class="red" value="purge">Butunlay o‘chirish</button>'
+            : "");
   $("#archive-actions").onclick = async (e) => {
     const button = e.target.closest("button");
     if (!button) return;
@@ -98,6 +118,9 @@ async function loadArchive() {
         kind,
         ids,
         action: button.value,
+        ...(button.value === "remove"
+          ? { confirm: true, password: $("#reauth").value }
+          : {}),
         labels:
           kind === "banners"
             ? Object.fromEntries(items.map((i) => [i.id, i.label]))

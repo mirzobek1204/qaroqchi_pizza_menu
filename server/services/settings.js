@@ -1,3 +1,4 @@
+const deliveryService = require("./delivery");
 const store = require("../db");
 const { db } = store;
 function check(ok, message = "Ma’lumotlarni tekshiring", status = 400) {
@@ -119,7 +120,11 @@ async function current(now = Date.now(), rows) {
     delivery: true,
     pickup: true,
     fee: 0, // An explicit platform_config.fee overrides free delivery.
-    free: Number(s.free_delivery_from || 0),
+    free: Number(s.free_delivery_from || 80000),
+    perKm: 0,
+    maxMeters: 0,
+    rounding: 1,
+    tiers: [],
     prep: 0,
     phones: JSON.parse(
       s.restaurant_phones || '["+998 91 261 30 00","+998 91 260 30 00"]',
@@ -129,9 +134,14 @@ async function current(now = Date.now(), rows) {
     deliveryMinutes: 0,
     address: s.restaurant_address || "Tuman markaziy shifoxonasi yonida",
     mapUrl: "",
-    restaurantLat: s.restaurant_lat || process.env.RESTAURANT_LAT || 41.6900375,
+    restaurantLat:
+      s.restaurant_lat ||
+      process.env.RESTAURANT_LAT ||
+      deliveryService.restaurant.lat,
     restaurantLng:
-      s.restaurant_lng || process.env.RESTAURANT_LNG || 60.739171875,
+      s.restaurant_lng ||
+      process.env.RESTAURANT_LNG ||
+      deliveryService.restaurant.lng,
     instagram: "https://www.instagram.com/qaroqchi_pizza",
     telegram: "https://t.me/qaroqchi_pizza",
     pause: 0,
@@ -140,6 +150,14 @@ async function current(now = Date.now(), rows) {
     banners: [],
     ...cfg,
   };
+  r.routing = Boolean(
+    process.env.NODE_ENV !== "test" ||
+    deliveryService.key() ||
+    r.maxMeters ||
+    r.perKm ||
+    r.tiers.length ||
+    process.env.GOOGLE_ROUTES_REQUIRED === "1",
+  );
   if (s.platform_banners) r.banners = JSON.parse(s.platform_banners);
   for (const key of ["restaurantLat", "restaurantLng"])
     if (r[key] != null) r[key] = Number(r[key]);
@@ -148,8 +166,10 @@ async function current(now = Date.now(), rows) {
     !Number.isFinite(r.restaurantLng) ||
     Math.abs(r.restaurantLat) > 90 ||
     Math.abs(r.restaurantLng) > 180
-  )
-    r.restaurantLat = r.restaurantLng = null;
+  ) {
+    r.restaurantLat = deliveryService.restaurant.lat;
+    r.restaurantLng = deliveryService.restaurant.lng;
+  }
   const { weekday } = local(now);
   if (!Object.hasOwn(cfg, "start") && s.working_hours) {
     const h = JSON.parse(s.working_hours)[weekday];
@@ -174,6 +194,22 @@ async function save(b) {
   }
   const prior = await current();
   r.name = str(b.name ?? prior.name, 80);
+  for (const k of ["perKm", "maxMeters", "rounding"])
+    r[k] = int(b[k] ?? prior[k], k === "rounding" ? 1 : 0, 1000000);
+  const tiers = b.tiers ?? prior.tiers;
+  check(Array.isArray(tiers) && tiers.length <= 30);
+  r.tiers = tiers.map((t, i) => {
+    check(
+      t && t.until > (tiers[i - 1]?.until || 0),
+      "Masofa chegaralari o‘sib borishi kerak",
+    );
+    return {
+      until: int(t.until, 1, 1000000),
+      base: int(t.base),
+      rate: int(t.rate, 0, 1000000),
+      blocked: t.blocked === true,
+    };
+  });
   r.minimum = int(b.minimum ?? prior.minimum);
   r.deliveryMinutes = int(b.deliveryMinutes ?? prior.deliveryMinutes, 0, 360);
   r.automatic = b.automatic ?? Boolean(b.start && b.end);
@@ -248,7 +284,7 @@ async function save(b) {
   await write(r);
 }
 async function write(r) {
-  const { reason, nextOpening, minutes, demo, banners, ...cfg } = r;
+  const { routing, reason, nextOpening, minutes, demo, banners, ...cfg } = r;
   await db
     .prepare(
       "INSERT INTO settings(key,value) VALUES('platform_config',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",

@@ -7,7 +7,7 @@ const start = require("./fixture");
   const browser = await chromium.launch(
     process.env.QP_BROWSER_PATH
       ? { executablePath: process.env.QP_BROWSER_PATH }
-      : { channel: "chrome" },
+      : { channel: process.env.QP_BROWSER || "chrome" },
   );
   try {
     const staff = await browser.newContext({ serviceWorkers: "block" });
@@ -78,6 +78,15 @@ const start = require("./fixture");
       .locator('[data-act="order-detail:' + first + '"]')
       .first()
       .click();
+    assert.equal(
+      (
+        await (
+          await second.request.get(app.url + "/api/admin/orders/" + first)
+        ).json()
+      ).admin_seen,
+      0,
+    );
+    await other.click('[data-act="ack:' + first + '"]');
     await seenFirst;
     assert.equal(
       (
@@ -100,16 +109,19 @@ const start = require("./fixture");
       .locator('[data-act="order-detail:' + secondId + '"]')
       .first()
       .click();
+    await other.click('[data-act="ack:' + secondId + '"]');
     await seenSecond;
     await p.waitForTimeout(3600);
     assert.ok(
       rings <= before + 1,
-      "alarm stops after final unseen order is viewed",
+      "alarm stops after final unseen order is acknowledged",
     );
     const stopped = rings;
     await p.waitForTimeout(3500);
     assert.equal(rings, stopped);
-    console.log("PASS alarm repeats and cross-device admin view stops it");
+    console.log(
+      "PASS alarm repeats and explicit acknowledgment on another device stops it",
+    );
   } finally {
     await browser.close();
     await app.close();

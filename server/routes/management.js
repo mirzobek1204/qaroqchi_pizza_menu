@@ -5,8 +5,9 @@ const { record } = require("../services/activity");
 const { notify } = require("../services/events");
 const { randomInt } = require("node:crypto");
 const sources = {
-  orders: "SELECT id,order_number AS label,status FROM orders",
-  customers: "SELECT id,phone AS label FROM customers",
+  orders:
+    "SELECT id,order_number AS label,status,order_day FROM orders WHERE visibility='visible'",
+  customers: "SELECT id,COALESCE(contact_phone,phone) AS label FROM customers",
   reviews: "SELECT order_id AS id,comment AS label,rating FROM order_reviews",
   products: "SELECT id,name AS label,is_active FROM products WHERE sample=0",
   categories: "SELECT id,name AS label FROM categories",
@@ -130,6 +131,71 @@ async function rows(kind, archived) {
     kind,
   );
 }
+async function operational(b, admin) {
+  const { ids, action } = b;
+  if (action === "remove") {
+    check(
+      String(admin) === process.env.QP_SUPER_ADMIN_ID && b.confirm === true,
+      "Bosh administrator tasdig‘i zarur",
+      403,
+    );
+    const auth = require("../services/auth");
+    const account = await get(
+      "SELECT password_hash FROM admins WHERE id=?",
+      admin,
+    );
+    const [salt, hash] = account.password_hash.split(":");
+    const key = await auth.derive(str(b.password, 256), salt);
+    check(
+      require("node:crypto").timingSafeEqual(key, Buffer.from(hash, "hex")),
+      "Parol noto‘g‘ri",
+      403,
+    );
+  }
+  for (const id of ids) {
+    const o = await get("SELECT * FROM orders WHERE id=?", id);
+    check(
+      o && ["done", "cancelled"].includes(o.status),
+      "Faqat yakunlangan yoki bekor qilingan buyurtmalarni tanlang",
+      409,
+    );
+    check(
+      o.visibility === (action === "hide" ? "visible" : "deleted") &&
+        !(await get(
+          "SELECT 1 FROM archive_entries WHERE kind='orders' AND subject=?",
+          id,
+        )),
+      "Ro‘yxat o‘zgargan",
+      409,
+    );
+    if (action === "remove") {
+      const items = await list(
+        "SELECT * FROM order_items WHERE order_id=? ORDER BY id",
+        id,
+      );
+      check(
+        items.length &&
+          items.reduce((n, i) => n + i.line_total, 0) === o.subtotal,
+        "Chekni tekshiring",
+        409,
+      );
+      const { owner, digest, request_key, public_token, ...snapshot } = o;
+      await run(
+        "INSERT INTO archive_entries(kind,subject,label,payload,archived_at) VALUES('financial_snapshot',?,?,?,?)",
+        id,
+        o.order_number,
+        JSON.stringify({ ...snapshot, items }),
+        nowIso(),
+      );
+    }
+    await run(
+      "UPDATE orders SET visibility=? WHERE id=?",
+      { hide: "deleted", unhide: "visible", remove: "removed" }[action],
+      id,
+    );
+    await record("orders." + action, id, admin);
+  }
+}
 async function archive(b, admin) {
   const { kind, action, ids } = b;
   check(
@@ -139,6 +205,8 @@ async function archive(b, admin) {
       ids.every(Number.isSafeInteger) &&
       new Set(ids).size === ids.length,
   );
+  if (kind === "orders" && ["hide", "unhide", "remove"].includes(action))
+    return operational(b, admin);
   check(["archive", "restore", "purge"].includes(action));
   const entries = await rows(kind, action !== "archive");
   const slides = kind === "banners" ? await banners() : null;
@@ -295,11 +363,18 @@ module.exports = (app, wrap, limit) => {
   app.get(
     "/api/admin/archive",
     wrap(async (req, res) =>
-      res.json(await rows(req.query.kind, req.query.archived === "1")),
+      res.json(
+        req.query.kind === "orders" && req.query.archived === "2"
+          ? await list(
+              "SELECT id,order_number AS label,order_day,status FROM orders WHERE visibility='deleted' ORDER BY id DESC",
+            )
+          : await rows(req.query.kind, req.query.archived === "1"),
+      ),
     ),
   );
   app.post(
     "/api/admin/archive",
+    limit(15),
     wrap(async (req, res) => {
       await tx(() => archive(req.body, req.adminId));
       notify("menu");

@@ -1,3 +1,14 @@
+# 3.1.0 · Android 2.0.3 (7) · 2026-12-29
+
+Yangi [sinov natijalari](TEST_REPORT.md) va [imzolangan build](RELEASE_NOTES.md) tayyor. Ishchi tarmoq Render yangilanishidan ajratilgan.
+
+## Avvalgi sessiya qaydlari
+
+Lokal qayta tekshiruvda SQLite va PostgreSQL 51/51, JVM 9/9. Ikki DPAPI nusxasida 005 va rollback sinovi o‘tdi. 2.0.1 APK bilan yangi menyu 401 qaytardi. [Joriy reliz to‘siqlari](HANDOFF.md).
+
+Lokal mijoz, admin va Android 2.0.3 manbalari tayyorlandi. Jonli bazada uchta restoran sozlamasi yangilandi. [Tekshiruv va reliz holati](HANDOFF.md).
+---
+
 # Qaroqchi Pizza V3.0 · local progress · 2026-12-29
 
 - **PASS** Added the active-order navigation indicator across the V3.0 storefront and Android's bundled storefront: cached count on restart, SSE-backed refresh, active status filtering, red badge/background, reduced-motion-safe pulse and zero/one/multiple browser coverage.

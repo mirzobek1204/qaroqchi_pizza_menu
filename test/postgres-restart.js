@@ -8,6 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 if (process.env.QP_TEST_PG !== "1")
   throw Error("Set QP_TEST_PG=1 for isolated Neon checks");
+process.env.QP_STRICT_TEST = "1";
 const start = require("./fixture");
 const { open } = require("../server/postgres");
 const { migrate, snapshot, verify } = require("../server/pg-migrate");
@@ -67,7 +68,13 @@ async function checkServer(schema, credentials, cookie, photo, bytes) {
     });
     assert.equal((await orders.json()).length, 1);
     const me = await fetch(url + "/api/customer/me", { headers: { cookie } });
-    assert.equal((await me.json()).customer.name, "Fixture");
+    const profile = await me.json();
+    assert.equal(profile.registrationRequired, true);
+    assert.equal(profile.customer.name, "Fixture Restart");
+    assert.equal(profile.customer.verified, false);
+    assert.equal((await fetch(url + "/api/menu")).status, 401);
+    const history = await fetch(url + "/api/orders", { headers: { cookie } });
+    assert.equal((await history.json()).length, 1);
     const img = await fetch(url + photo);
     assert.equal(img.status, 200);
     assert.ok(bytes.equals(Buffer.from(await img.arrayBuffer())));
@@ -99,18 +106,16 @@ async function main() {
         body: JSON.stringify(body),
       });
     const phone = "+998900001329";
-    const guest = (await fetch(url + "/api/menu")).headers
-      .get("set-cookie")
-      .split(";")[0];
-    const code = (
-      await (await post("customer/request-code", { phone }, guest)).json()
-    ).devCode;
-    const verified = await post(
-      "customer/verify",
-      { phone, name: "Fixture", code },
-      guest,
-    );
-    const cookie = verified.headers.get("set-cookie").split(";")[0];
+    const registered = await post("customer/register", {
+      phone,
+      given: "Fixture",
+      family: "Restart",
+    });
+    assert.equal(registered.status, 200);
+    const cookie = registered.headers.get("set-cookie").split(";")[0];
+    const menu = await fetch(url + "/api/menu", { headers: { cookie } });
+    assert.equal(menu.status, 200);
+    const guest = menu.headers.get("set-cookie").split(";")[0];
     const placed = await post(
       "orders",
       {

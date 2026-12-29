@@ -12,7 +12,7 @@ cp public/assets/icon-192.png "$out/res/mipmap-nodpi/logo.png"
 mkdir -p "$out/assets/shop/assets"
 cp public/{index.html,shop.css,checkout.css,base.css,shop.js,common.js,maps.js,address.js} "$out/assets/shop/"
 cp -R public/assets/{banner.webp,leaflet,small,food,logo.webp,icons.svg,*.woff2,*.txt} "$out/assets/shop/assets/"
-sed -i '/src="\/pwa.js"/d; /rel="manifest"/d' "$out/assets/shop/index.html"
+sed -i '/src="\/pwa.js"/s/.*//; /rel="manifest"/s/.*//' "$out/assets/shop/index.html"
 "$BUILD_TOOLS/aapt2" link -A "$out/assets" --manifest android/AndroidManifest.xml -I "$ANDROID_JAR" -o "$out/unsigned.apk" "$out/res.zip"
 if [ -n "${ECJ:-}" ]; then
  java -jar "$ECJ" -proc:none -warn:none -1.8 -bootclasspath "$ANDROID_JAR:$BUILD_TOOLS/core-lambda-stubs.jar" -d "$out/classes" android/src/*.java
@@ -22,9 +22,11 @@ fi
 "$BUILD_TOOLS/d8" --min-api 24 --lib "$ANDROID_JAR" --output "$out" "$out"/classes/com/qaroqchipizza/app/*.class
 (cd "$out" && zip -q unsigned.apk classes.dex)
 "$BUILD_TOOLS/zipalign" -f 4 "$out/unsigned.apk" "$out/aligned.apk"
-apk="${APK_OUTPUT:-Qaroqchi-Pizza-v2.0.1.apk}"
+apk="${APK_OUTPUT:-Qaroqchi-Pizza-v2.0.3.apk}"
 expected=$(tr -d '\r\n' < android/signing-certificate.sha256)
-[[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+[[ "$expected" == "20d5df839a61aae6ddd768c0e024bb154f5cd0922f19ad5dd64dee878587959b" ]]
+actual=$(keytool -exportcert -keystore "$KEYSTORE" -storetype PKCS12 -storepass:file "$PASS_FILE" -alias qaroqchi | sha256sum | cut -d' ' -f1)
+[[ "$actual" == "$expected" ]]
 [[ ! -e "$apk" ]] || { echo "Refusing to overwrite APK" >&2; exit 1; }
 signed="$out/signed.apk"
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASS_FILE" --ks-key-alias qaroqchi --v4-signing-enabled false --out "$signed" "$out/aligned.apk"
@@ -32,7 +34,7 @@ signed="$out/signed.apk"
 grep -Fq "Signer #1 certificate SHA-256 digest: $expected" "$out/signing.txt"
 grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$out/signing.txt"
 "$BUILD_TOOLS/zipalign" -c 4 "$signed"
-"$BUILD_TOOLS/aapt" dump badging "$signed" | grep -F "name='com.qaroqchipizza.app' versionCode='5' versionName='2.0.1'"
+"$BUILD_TOOLS/aapt" dump badging "$signed" | grep -F "name='com.qaroqchipizza.app' versionCode='7' versionName='2.0.3'"
 cp -n "$signed" "$apk"
 "$BUILD_TOOLS/aapt" dump badging "$apk" | head -12 || true
 sha256sum "$apk"

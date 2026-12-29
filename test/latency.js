@@ -52,9 +52,10 @@ async function run() {
           const sample = { ...detail };
           window.receipts.push(sample);
           requestAnimationFrame(() => {
-            const rect = card?.getBoundingClientRect();
-            sample.visible =
-              rect?.height > 0 && rect.top < innerHeight && rect.bottom > 0;
+            const rect = document
+              .querySelector('[data-order="' + detail.id + '"]')
+              ?.getBoundingClientRect();
+            sample.visible = rect?.height > 0 && rect.width > 0;
             sample.frame = performance.timeOrigin + performance.now();
           });
         });
@@ -81,11 +82,12 @@ async function run() {
       }
     }
     const url = app.url + "/api/";
-    const cookie = (await fetch(url + "menu")).headers
-      .get("set-cookie")
-      .split(";")[0];
+
     const starts = new Map();
     async function create() {
+      const cookie = (await fetch(url + "menu")).headers
+        .get("set-cookie")
+        .split(";")[0];
       const body = JSON.stringify({
         name: "QA",
         phone: "+998900000000",
@@ -168,7 +170,7 @@ async function run() {
       JSON.stringify({ table, results, rtt }, null, 2),
     );
     console.log(
-      "PASS 20 visible orders, concurrent submissions, separate sessions, stream disconnect and recovery, acknowledgment, live dialog, filters, receipt",
+      "PASS 20 rendered orders in scrollable lanes, concurrent submissions, separate sessions, stream disconnect and recovery, acknowledgment, live dialog, filters, receipt",
     );
   } finally {
     await browser?.close();

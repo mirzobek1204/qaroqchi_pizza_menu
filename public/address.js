@@ -39,16 +39,16 @@ window.showAddressEditor = function (submit = false) {
       <div class="row">${btn("location-back", icon("chevron-left"), "round", "Orqaga")}<h2>Yetkazish manzili</h2></div>
       <form id="place-form" class="place-form">${icon("search", 18)}<input id="place-search" maxlength="2000" autocomplete="off" aria-label="Ko‘cha yoki uy raqamini kiriting" placeholder="Ko‘cha yoki uy raqamini kiriting" enterkeyhint="search">${btn("clear-place", icon("x", 16), "plain", "Qidiruvni tozalash")}</form>
       <div id="place-list"></div>
-      <div class="map-frame"><div id="location-map" class="map-editor"></div><i class="center-pin"></i>${btn("gps-location", icon("navigation", 16) + "Mening joylashuvim", "gps-action")}<div class="map-tools">
+      <div class="map-frame"><div id="location-map" class="map-editor"></div><i class="center-pin"></i>${btn("gps-location", icon("navigation", 16) + "Joylashuvimni aniqlash", "gps-action")}<div class="map-tools">
       ${btn("expand-map", icon("maximize", 18), "round", "Xaritani kengaytirish")}${btn("recenter", icon("locate-fixed", 18), "round", "Nuqtaga qaytish")}${btn("zoom-in", icon("plus", 18), "round", "Yaqinlashtirish")}${btn("zoom-out", icon("minus", 18), "round", "Uzoqlashtirish")}</div></div><small id="place-info" role="status"></small><div class="between"><small id="pin-readout"></small><a id="open-point" class="red" target="_blank" rel="noopener" hidden>Google Maps’da ochish</a></div>
       <button type="button" class="plain red" id="alternate-map" hidden>Boshqa xaritada tanlash</button>
       ${field("address", "Ko‘cha va uy", 250, 'autocomplete="street-address" placeholder="Manzil yoki koordinata"')}
       <details class="landmark"><summary>Xonadon, mo‘ljal yoki manzilni saqlash</summary>
-      <div class="address-extra">${field("apartment", "Xonadon", 40, 'autocomplete="address-line2"')}${field("landmark", "Mo‘ljal", 160, 'autocomplete="off"')}</div>
+      <div class="address-extra">${field("entrance", "Kirish yo‘lagi", 100)}${field("apartment", "Xonadon", 40, 'autocomplete="address-line2"')}${field("landmark", "Mo‘ljal", 160, 'autocomplete="off"')}</div>
       <div class="between"><label class="remember"><input type="checkbox" name="save_address"> Manzilni ${customerSession ? "profilimda" : "qurilmada"} saqlash</label>
       <select aria-label="Manzil turi" name="label"><option>Uy</option><option>Ish</option><option>Boshqa</option></select></div></details>
       <div class="sticky">${locationReturnToCart ? `<small>${esc(draft.name || "Mehmon")} · ${esc(draft.phone)} · ${money(totals().total)}</small>` : ""}
-      ${btn("confirm-location", submit ? "Davom etish" : "Manzilni tasdiqlash", "sun full")}</div></div>`,
+      ${btn("confirm-location", "Manzilni tasdiqlash", "sun full")}</div></div>`,
     locationReturnToCart ? "order-page map-dialog" : "map-dialog",
   );
   dialog.dataset.quote = String(mapTotal);
@@ -58,6 +58,15 @@ window.showAddressEditor = function (submit = false) {
     info = $("#place-info"),
     list = $("#place-list"),
     address = $("[name=address]", dialog);
+  if (editingAddressId || editorFrom === "profile") {
+    const save = $("[name=save_address]", dialog);
+    save.checked = true;
+    save.closest("details").open = true;
+    const saved = customerSession?.addresses?.find(
+      (a) => a.id === editingAddressId,
+    );
+    if (saved?.label) $("[name=label]", dialog).value = saved.label;
+  }
   if (address.value.startsWith("Xaritadagi nuqta:")) address.value = "";
   let inheritedPoint = editing.lat != null;
   let manual = !!address.value,
@@ -86,6 +95,7 @@ window.showAddressEditor = function (submit = false) {
   QaroqchiMaps.config().then((c) => {
     if (!root.isConnected) return;
     config = c;
+    if (version || gpsRun) return;
     input.placeholder = c.search
       ? "Ko‘cha, uy yoki koordinata"
       : "Koordinata yoki Google Maps havolasi";
@@ -136,7 +146,7 @@ window.showAddressEditor = function (submit = false) {
       for (const item of list.children)
         item.setAttribute("aria-pressed", item === button);
     readout();
-    locationMap.setCoordinates(coords(), 18);
+    locationMap.setCoordinates(coords(), 19);
     message("Manzil tanlandi · " + address.value);
   }
   async function lookup(op) {
@@ -156,9 +166,10 @@ window.showAddressEditor = function (submit = false) {
         op === "reverse"
           ? { op, coords: coords() }
           : { op, q: input.value.trim() };
-      const results = cfg.googleKey
-        ? await googleSearch(query)
-        : await QaroqchiMaps.lookup(query, request.signal);
+      const results =
+        cfg.googleKey && !(op === "reverse" && cfg.reverseV4)
+          ? await googleSearch(query)
+          : await QaroqchiMaps.lookup(query, request.signal);
       if (!root.isConnected || current !== version) return;
       if (op === "reverse") {
         if (!manual)
@@ -230,7 +241,7 @@ window.showAddressEditor = function (submit = false) {
     field.value = "";
     if (field === address) manual = false;
     pin(point);
-    locationMap.setCoordinates(point, 18);
+    locationMap.setCoordinates(point, 19);
     return true;
   }
   address.oninput = () => {
@@ -283,10 +294,17 @@ window.showAddressEditor = function (submit = false) {
     locationMap = QaroqchiMaps.mount(root, {
       coords: coords(),
       editable: true,
-      zoom: editing.lat == null ? 15 : 18,
+      zoom: editing.lat == null ? 15 : 19,
       openFreeMap,
       onChange: pin,
-      onManual: () => stopGPS(),
+      onMoving: (moving) => {
+        const b = $('[data-act="confirm-location"]');
+        if (b) b.disabled = moving;
+      },
+      onManual: () => {
+        stopGPS();
+        cancel();
+      },
       onYandex: () => {
         alternate.hidden = false;
       },
@@ -299,7 +317,7 @@ window.showAddressEditor = function (submit = false) {
   const expand = $('[data-act="expand-map"]');
   function expandMap() {
     const on = dialog.classList.toggle("expanded");
-    expand.innerHTML = icon(on ? "minimize" : "maximize", 18);
+    expand.innerHTML = icon(on ? "minimize" : "maximize", 19);
     expand.setAttribute(
       "aria-label",
       on ? "Xaritani kichraytirish" : "Xaritani kengaytirish",
@@ -322,7 +340,7 @@ window.showAddressEditor = function (submit = false) {
   expand.onclick = expandMap;
   $('[data-act="recenter"]').onclick = () =>
     position
-      ? (pin(position), locationMap.setCoordinates(position, 18))
+      ? (pin(position), locationMap.setCoordinates(position, 19))
       : locationMap.setCoordinates(coords());
   $('[data-act="zoom-in"]').onclick = () => locationMap.zoom(1);
   $('[data-act="zoom-out"]').onclick = () => locationMap.zoom(-1);
@@ -372,7 +390,7 @@ window.showAddressEditor = function (submit = false) {
       best = c.accuracy;
       position = [c.longitude, c.latitude];
       locationMap.locate(position);
-      locationMap.setCoordinates(position, 18);
+      locationMap.setCoordinates(position, 19);
       pin(position, true);
       $("#pin-readout").textContent += " · ±" + Math.ceil(best) + " m";
       if (best > 70) toast("GPS aniqligi past. Nuqtani xaritada tekshiring.");
@@ -390,4 +408,17 @@ window.showAddressEditor = function (submit = false) {
       else geo.clearWatch?.(id);
     } else geo.getCurrentPosition(update, error, opts);
   };
+  if (editing.lat == null && !manual)
+    navigator.permissions
+      ?.query({ name: "geolocation" })
+      .then((state) => {
+        if (
+          state.state === "granted" &&
+          gpsRun === 0 &&
+          root.isConnected &&
+          !document.hidden
+        )
+          gpsButton.click();
+      })
+      .catch(() => {});
 };

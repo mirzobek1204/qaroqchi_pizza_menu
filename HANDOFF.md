@@ -1,3 +1,24 @@
+# 3.1.0 · Android 2.0.3 (7) · 2026-12-29
+
+## 3.1 sinov versiyasi
+
+Manba egasi yuborgan `10194de` arxividan olindi. Render’da 3.0 uchun `0c5aa99` ishga tushgan. Uning /healthz sarlavhalari saqlandi. 3.1 tarmog‘ida ishlayotganda jonli buyurtmalar, tariflar, Neon va Android yangilanishi o‘zgartirilmadi.
+
+- [Android faylini tekshirish va tarqatish](RELEASE_NOTES.md)
+- [Sinovlar va takrorlash tartibi](TEST_REPORT.md)
+- [Mahalliy ishga tushirish](README.md)
+
+## Xavfsiz o‘tish
+
+1. 2.0.3 hali eski server bilan ishlaganda ism, familiya va telefon ilovada tekshiriladi. 3.0 serverida avvalgi API va tarif ishlaydi. Mijoz roziligi bilan doimiy saqlash mumkin. 3.1 serveriga o‘tilganda ro‘yxatdan o‘tish serverda majburiy. Eski telefon raqami bilan profil ochilmaydi. Buyurtmalarni ko‘chirish ixtiyoriy va qurilma cookie fayli bilan cheklangan.
+2. Android telefonida 2.0.1 va mavjud bo‘lsa 2.0.2 ustidan yangilashni tekshiring. Egasi sinovdan so‘ng ilovani yangilashni o‘zi boshqaradi. Eski 2.0.1 yangi serverda ro‘yxatdan o‘ta olmaydi. Eski faol mijozlar o‘tmaguncha 3.1 ni jonli serverga chiqarmang.
+3. Google Maps uchun Render’da GOOGLE_MAPS_BROWSER_KEY (Maps JavaScript va Places), GOOGLE_ROUTES_SERVER_KEY va GOOGLE_GEOCODING_SERVER_KEY kerak. SITE_URL sifatida jonli HTTPS origin ishlating. Server kalitlarini mijozga bermang. Demo kalit faqat ajratilgan development muhitida ishlaydi. Google hisobida billing o‘zgartirilmadi.
+4. Stagingda 41.687210, 60.739834 dan tasdiqlangan manzilgacha DRIVE so‘rovi, narx va muddatni sinang. 80 000 so‘mlik chegara chegirmadan keyingi mahsulotlar summasiga qo‘llanadi. Amaldagi bazaviy tarif 0 so‘m. Yo‘l xatosini 0 metr deb hisoblamang.
+5. Yangilashdan oldin yozuvlarni to‘xtatib, yangi himoyalangan zaxira va tiklashni tekshiring. Faqat 001–004 tarixiga aynan shu 005 ni qo‘llang. Boshqa tarmoqdagi 005 bilan aralashtirmang. Avval ajratilgan nusxada `npm run db:migrate` va `npm run db:check` ni bajaring.
+6. 3.1 ishlab turganini /healthz, X-Qaroqchi-Revision, admin, menyu, marshrut va buyurtma sinovlari bilan tekshiring. 3.1 yangi ma’lumot yozishidan oldin serverni 0c5aa99 ga qaytarish mumkin. Yozuvlar boshlangan bo‘lsa, eski kodga qaytishdan oldin yozishni to‘xtating va yangi buyurtmalarni saqlab, mos tiklash rejasini tekshiring. Ishlayotgan bazani eski nusxa bilan ustidan yozmang.
+
+Quyida 3.0 davridagi ma’lumotlar arxiv sifatida saqlangan.
+
 # V3.0 handoff · 2026-12-29
 
 ## Completion checkpoint · 2026-12-29

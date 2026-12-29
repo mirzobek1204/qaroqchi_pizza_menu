@@ -151,7 +151,8 @@ async function main() {
     await click(s, "gps-location");
     await s.waitForSelector('#pin-readout:has-text("41.697")');
     await s.evaluate(() => maps.at(-1).layers[2].o.onDragEnd([60.748, 41.698]));
-    await s.click(".landmark summary");
+    // The profile editor opens the saved-address section automatically.
+    assert.ok(await s.isVisible(".landmark[open] [name=apartment]"));
     await s.fill("[name=apartment]", "15");
     await s.fill("[name=landmark]", "Bog‘ yonida");
     await s.check("[name=save_address]");
@@ -200,8 +201,11 @@ async function main() {
       "ready",
       "delivering",
       "done",
-    ])
+    ]) {
+      if (state === "preparing") await click(a, "lane:1");
+      if (state === "done") await click(a, "lane:2");
       await click(a, "advance:1:" + state);
+    }
     await click(s, "review:1");
     assert.equal(await s.locator("#review select").count(), 0);
     await s.click("#review button");
@@ -236,6 +240,7 @@ async function main() {
     }
     await a.waitForSelector('#chart:has-text("YANGI")');
     await click(a, "tab:orders");
+    await click(a, "lane:3");
     await a.waitForSelector('.rating:has-text("Ajoyib")');
     await s.waitForSelector('.ticket:has-text("Ajoyib")');
     await click(s, "close");
@@ -260,8 +265,8 @@ async function main() {
     );
     await click(a, "tab:settings");
     assert.equal(await s.locator("[data-footer-map]").count(), 1);
-    await a.fill("[name=restaurantLat]", "41.6900375");
-    await a.fill("[name=restaurantLng]", "60.739171875");
+    await a.fill("[name=restaurantLat]", "41.68721");
+    await a.fill("[name=restaurantLng]", "60.739834");
     await a.fill("[name=address]", "Sinov manzili");
     await a.fill("[name=mapUrl]", "https://maps.app.goo.gl/test");
     await a.fill("[name=start]", "21:00");
@@ -278,7 +283,7 @@ async function main() {
       decodeURIComponent(
         await s.getByText("Yo‘nalish olish").getAttribute("href"),
       ),
-      /destination=41.6900375,60.739171875/,
+      /destination=41.68721,60.739834/,
     );
     await click(a, "menu-qr");
     await a.waitForFunction(
@@ -288,7 +293,7 @@ async function main() {
     await s.waitForSelector("[data-footer-map][data-ready]");
     assert.deepEqual(
       await s.evaluate(() => maps.at(-1).o.location.center),
-      [60.739171875, 41.6900375],
+      [60.739834, 41.68721],
     );
     await click(s, "profile");
     await click(s, "customer-logout");

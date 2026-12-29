@@ -66,6 +66,11 @@ const start = require("./fixture");
     assert.equal(submitted[0].name, "Test oluvchi");
     assert.equal(submitted[0].lat, 41.691023);
     assert.equal(submitted[0].lng, 60.745908);
+    await p.evaluate(async () => {
+      const list = await api("orders");
+      await api("orders/" + list[0].id + "/cancel", {});
+      await refresh("orders");
+    });
     await click("close");
     let allow;
     const wait = new Promise((resolve) => {

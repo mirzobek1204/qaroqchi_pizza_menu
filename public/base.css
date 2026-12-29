@@ -547,3 +547,5 @@ dialog.qp-ask {
 .map-shell .center-pin span:before {content:"";display:block;position:absolute;inset:0;margin:auto;background:#342508;width:11px;height:11px;border-radius:50%}
 .map-shell .center-pin:after{content:"";position:absolute;left:13px;bottom:-3px;width:8px;height:5px;background:#20190473;border-radius:50%}
 .map-shell .center-pin.moving span {translate:0 -6px}
+
+.deadline{color:#146336;font-weight:600}.deadline[data-urgency=soon]{color:#9e4a00}.deadline[data-urgency=late]{color:#c81022}

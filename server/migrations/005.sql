@@ -1,0 +1,12 @@
+ALTER TABLE orders ADD COLUMN distance_meters INTEGER;
+ALTER TABLE orders ADD COLUMN drive_seconds INTEGER;
+ALTER TABLE orders ADD COLUMN prep_minutes INTEGER;
+ALTER TABLE orders ADD COLUMN travel_minutes INTEGER;
+ALTER TABLE orders ADD COLUMN visibility TEXT NOT NULL DEFAULT 'visible';
+ALTER TABLE customers ADD COLUMN contact_phone TEXT;
+ALTER TABLE customers ADD COLUMN preferences TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE customers ADD COLUMN recovery_hash TEXT;
+ALTER TABLE customer_addresses ADD COLUMN entrance TEXT NOT NULL DEFAULT '';
+ALTER TABLE customer_addresses ADD COLUMN label TEXT NOT NULL DEFAULT '';
+CREATE INDEX order_board ON orders(visibility,status,created_at);
+CREATE INDEX contact_lookup ON customers(contact_phone);

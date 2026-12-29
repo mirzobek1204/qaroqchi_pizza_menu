@@ -19,7 +19,38 @@ const v4 = fs
   .readFileSync(path.join(__dirname, "migrations/004.sql"), "utf8")
   .replaceAll("\r\n", "\n");
 const fourthChecksum = createHash("sha256").update(v4).digest("hex");
+const v5 = fs
+  .readFileSync(path.join(__dirname, "migrations/005.sql"), "utf8")
+  .replaceAll("\r\n", "\n");
+const fifthChecksum = createHash("sha256").update(v5).digest("hex");
 async function upgrade(client, origin) {
+  await upgradeV4(client, origin);
+  const row = (
+    await client.query("SELECT checksum FROM schema_migrations WHERE version=5")
+  ).rows[0];
+  if (row) {
+    check(row.checksum === fifthChecksum);
+    return "unchanged";
+  }
+  await client.query(v5);
+  if (
+    (await client.query("SELECT 1 FROM schema_migrations WHERE version=1"))
+      .rowCount
+  ) {
+    const rows = (await client.query("SELECT key,value FROM settings")).rows;
+    for (const pair of require("./location-upgrade")(rows))
+      await client.query(
+        "INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        pair,
+      );
+  }
+  await client.query(
+    "INSERT INTO schema_migrations(version,checksum,origin) VALUES(5,$1,$2)",
+    [fifthChecksum, origin],
+  );
+  return "upgraded";
+}
+async function upgradeV4(client, origin) {
   await upgradeV3(client, origin);
   const row = (
     await client.query("SELECT checksum FROM schema_migrations WHERE version=4")
@@ -200,7 +231,23 @@ async function migrate(db, source, origin = "fresh") {
       products: { bundle: null },
       product_sizes: { unit_cost: null },
       order_items: { cost: null, variant: null, components: null },
-      orders: { bonus_used: 0, refunded: 0, reward: 0, reward_days: 0 },
+      customers: {
+        contact_phone: null,
+        preferences: "{}",
+        recovery_hash: null,
+      },
+      customer_addresses: { label: "", entrance: "" },
+      orders: {
+        distance_meters: null,
+        drive_seconds: null,
+        prep_minutes: null,
+        travel_minutes: null,
+        visibility: "visible",
+        bonus_used: 0,
+        refunded: 0,
+        reward: 0,
+        reward_days: 0,
+      },
     })) {
       source.rows[name] = source.rows[name].map((row) => ({
         ...defaults,
@@ -236,5 +283,9 @@ async function ready(db) {
     "SELECT checksum FROM " + db.schema + ".schema_migrations WHERE version=4",
   );
   check(fourth.rows[0]?.checksum === fourthChecksum);
+  const fifth = await db.query(
+    "SELECT checksum FROM " + db.schema + ".schema_migrations WHERE version=5",
+  );
+  check(fifth.rows[0]?.checksum === fifthChecksum);
 }
-module.exports = { snapshot, verify, migrate, ready, checksum };
+module.exports = { snapshot, verify, migrate, ready, checksum, load };

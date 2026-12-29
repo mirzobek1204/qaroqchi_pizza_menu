@@ -1,3 +1,4 @@
+const routing = require("./delivery");
 const { db, nowIso, tx, pg } = require("../db");
 const { token, hash } = require("./auth");
 const { check, str, int, local } = require("./settings");
@@ -20,7 +21,9 @@ async function orders(owner, options = {}) {
       : "";
   const args = owner ? [account || owner] : [];
   const conditions = [];
-  if (!owner && !options.analytics && !options.id)
+  if (!owner && !options.analytics && !options.window)
+    conditions.push("o.visibility='visible'");
+  if (!owner && !options.analytics && !options.window && !options.id)
     conditions.push(
       "NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='orders' AND ar.subject=o.id)",
     );
@@ -32,7 +35,7 @@ async function orders(owner, options = {}) {
   if (options.customer) bind("o.customer_id=?", int(options.customer, 1));
   if (options.feed)
     bind(
-      "(o.status='new' OR o.id IN (SELECT id FROM orders ORDER BY id DESC LIMIT 36))",
+      "(o.status NOT IN ('done','cancelled') OR o.id IN (SELECT id FROM orders ORDER BY id DESC LIMIT 36))",
     );
   if (options.window) {
     const [begin, end] = options.window;
@@ -54,6 +57,10 @@ async function orders(owner, options = {}) {
       from: options.from || options.to,
       to: options.to || options.from,
     });
+  if (options.payment) {
+    check(options.payment === "naqd");
+    bind("o.payment_method=?", options.payment);
+  }
   if (options.mode) {
     check(["delivery", "pickup"].includes(options.mode));
     bind("o.mode=?", options.mode);
@@ -102,7 +109,7 @@ async function orders(owner, options = {}) {
     .prepare(
       "SELECT " +
         (selected ||
-          "id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code,bonus_used,refunded") +
+          "distance_meters,drive_seconds,prep_minutes,travel_minutes,id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code,bonus_used,refunded") +
         (!owner && !options.analytics
           ? ", CASE WHEN EXISTS (SELECT 1 FROM activity a WHERE a.subject=o.id AND a.action='order_seen') THEN 1 ELSE 0 END AS admin_seen"
           : "") +
@@ -152,10 +159,10 @@ async function orders(owner, options = {}) {
       o.items = (grouped.get(o.id) || []).map(({ order_id, ...rest }) => rest);
     }
   }
-  if (!owner) {
+  if (!options.analytics) {
     const predicate = options.window
       ? "action='order.new'"
-      : "action LIKE 'order.%' ORDER BY at";
+      : "action IN ('order.new','order.accepted','order.preparing','order.ready','order.delivering','order.done','order.cancelled','order.refund') ORDER BY at";
     const events = await db
       .prepare(
         "SELECT subject,action,at,details FROM activity WHERE subject IN (" +
@@ -169,7 +176,7 @@ async function orders(owner, options = {}) {
       const o = index.get(event.subject);
       o.timeline ??= {};
       o.timeline[event.action.slice(6)] = event.at;
-      if (event.action === "order.new") {
+      if (!owner && event.action === "order.new") {
         const saved = JSON.parse(event.details);
         for (const [i, item] of o.items.entries())
           Object.assign(item, saved[i]);
@@ -272,7 +279,8 @@ async function quote(b, customerId) {
       subtotal,
       total: subtotal - discount + fee,
       savings,
-      ...(savings <= 0
+      ...(savings <= 0 &&
+      !(r.routing && b.mode === "delivery" && (free || discount > 0))
         ? { message: "Bu savatda qo‘shimcha chegirma yo‘q" }
         : {}),
     };
@@ -287,7 +295,31 @@ async function quote(b, customerId) {
     selected,
   };
 }
-async function create(owner, b, reqCustomerId = null) {
+async function deliveryQuote(b, customerId, session) {
+  const { restaurant: r, products } = await buildMenu();
+  check(
+    b.mode === "delivery" && r.delivery && r.routing,
+    "Yetkazishni tekshiring",
+    409,
+  );
+  const { subtotal } = priceCart(b, products);
+  const offer = b.promo
+    ? (await quote({ ...b, code: b.promo }, customerId)).selected
+    : null;
+  check(!offer || offer.promo, offer?.message);
+  const path = await routing.route(r, b);
+  return routing.issue(
+    session,
+    r,
+    b,
+    path,
+    subtotal,
+    offer?.discount || 0,
+    offer?.promo.type === "free_delivery",
+    offer?.promo.revision,
+  );
+}
+async function create(owner, b, reqCustomerId = null, session = owner) {
   return await tx(async () => {
     check(b && typeof b === "object" && !Array.isArray(b));
     check(/^[a-zA-Z0-9-]{20,80}$/.test(str(b.key, 80)));
@@ -364,7 +396,8 @@ async function create(owner, b, reqCustomerId = null) {
       : "phone:" + phone;
     let discount = 0,
       free = false,
-      code = null;
+      code = null,
+      revision = 0;
     if (b.promo) {
       const { promo, message } = await checkPromo(str(b.promo, 24), {
         customerKey,
@@ -379,6 +412,7 @@ async function create(owner, b, reqCustomerId = null) {
       );
       ({ discount, free } = discountFor(promo, lines));
       code = promo.code;
+      revision = promo.revision;
       const updated = await db
         .prepare(
           "UPDATE promo_codes SET used_count=used_count+1 WHERE code=? AND is_active=1 AND paused=0 AND archived=0 AND (COALESCE(max_uses,0)=0 OR used_count < max_uses)",
@@ -387,9 +421,11 @@ async function create(owner, b, reqCustomerId = null) {
       check(updated.changes === 1, "Promokod limiti tugagan", 409);
     }
     const fee =
-      !delivery || free || (r.free && subtotal - discount >= r.free)
-        ? 0
-        : r.fee;
+      delivery && r.routing
+        ? routing.validate(session, r, b, subtotal, discount, free, revision)
+        : !delivery || free || (r.free && subtotal - discount >= r.free)
+          ? 0
+          : r.fee;
     check(
       subtotal >= r.minimum,
       "Minimal buyurtma " + r.minimum + " so‘m",
@@ -403,6 +439,7 @@ async function create(owner, b, reqCustomerId = null) {
       subtotal - discount,
     );
     const total = subtotal - discount - used + fee;
+    check(total <= 2147483647, "Buyurtma summasi juda katta");
     check(total === b.total, "Summa o‘zgardi. Qayta tekshiring", 409);
     const now = nowIso(),
       day = local(Date.parse(now)).day,
@@ -449,6 +486,20 @@ async function create(owner, b, reqCustomerId = null) {
           reqCustomerId,
         )
     ).id;
+    await db
+      .prepare(
+        "UPDATE orders SET distance_meters=?,drive_seconds=?,prep_minutes=?,travel_minutes=? WHERE id=?",
+      )
+      .run(
+        delivery && r.routing ? b.deliveryQuote.meters : null,
+        delivery && r.routing ? b.deliveryQuote.seconds : null,
+        r.minutes || null,
+        delivery
+          ? r.deliveryMinutes ||
+              (r.routing ? Math.ceil(b.deliveryQuote.seconds / 60) : null)
+          : null,
+        id,
+      );
     if (used || reward)
       await db
         .prepare(
@@ -493,7 +544,9 @@ async function create(owner, b, reqCustomerId = null) {
           owner,
           customerKey,
           free && delivery && !(r.free && subtotal >= r.free)
-            ? r.fee
+            ? r.routing
+              ? routing.tariff(r, b.deliveryQuote.meters, subtotal).fee
+              : r.fee
             : discount,
           now,
           code,
@@ -521,6 +574,8 @@ async function create(owner, b, reqCustomerId = null) {
         discount,
         bonus_used: used,
         delivery_fee: fee,
+        distance_meters: delivery && r.routing ? b.deliveryQuote.meters : null,
+        drive_seconds: delivery && r.routing ? b.deliveryQuote.seconds : null,
         customer_name: name,
         phone,
         address,
@@ -556,7 +611,11 @@ async function transition(id, { status, reason }, owner, adminId) {
     const o = await db
       .prepare("SELECT * FROM orders WHERE id=?")
       .get(int(id, 1));
-    check(o && (!owner || owns(o, owner)), "Topilmadi", 404);
+    check(
+      o && (owner ? owns(o, owner) : o.visibility === "visible"),
+      "Topilmadi",
+      404,
+    );
     const path = [
       "new",
       "accepted",
@@ -626,4 +685,4 @@ async function review(id, owner, body) {
     409,
   );
 }
-module.exports = { quote, orders, create, transition, review };
+module.exports = { deliveryQuote, quote, orders, create, transition, review };

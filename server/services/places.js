@@ -5,13 +5,10 @@ const valid = ([lng, lat]) =>
   Number.isFinite(lng) &&
   Math.abs(lat) <= 90 &&
   Math.abs(lng) <= 180;
+const { demoKey, restaurant } = require("./delivery");
+const geoKey = () => demoKey() || process.env.GOOGLE_GEOCODING_SERVER_KEY;
 function config() {
-  const googleKey =
-    process.env.GOOGLE_MAPS_BROWSER_KEY ||
-    (process.env.NODE_ENV === "development"
-      ? process.env.GOOGLE_MAPS_DEMO_KEY
-      : "") ||
-    "";
+  const googleKey = demoKey() || process.env.GOOGLE_MAPS_BROWSER_KEY || "";
   const simulation =
     process.env.NODE_ENV === "test" && process.env.QP_MAP_FIXTURE === "1";
   const remote =
@@ -20,6 +17,7 @@ function config() {
     Boolean(process.env.GEOCODER_URL);
   return {
     googleKey,
+    reverseV4: Boolean(geoKey()),
     googleMapId: process.env.GOOGLE_MAPS_MAP_ID || "",
     simulation,
     search: simulation || remote || !!googleKey,
@@ -65,7 +63,7 @@ async function photon(op, q, coords, signal) {
   const reverse = op === "reverse";
   const [lon, lat] = reverse
     ? coords
-    : [restaurantLng ?? 60.73917, restaurantLat ?? 41.69004];
+    : [restaurantLng ?? restaurant.lng, restaurantLat ?? restaurant.lat];
   root.pathname =
     root.pathname.replace(/\/$/, "") + (reverse ? "/reverse" : "/api");
   root.search = new URLSearchParams({
@@ -115,6 +113,30 @@ async function lookup(body, signal) {
       : q.length >= 2,
   );
   const { simulation, search } = config();
+  if (op === "reverse" && geoKey()) {
+    try {
+      const res = await fetch(
+        "https://geocode.googleapis.com/v4/geocode/location/" +
+          coords[1] +
+          "," +
+          coords[0] +
+          "?languageCode=uz",
+        {
+          redirect: "error",
+          headers: {
+            "X-Goog-Api-Key": geoKey(),
+            "X-Goog-FieldMask": "results.formattedAddress",
+          },
+          signal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
+        },
+      );
+      if (!res.ok) throw Error();
+      const street = (await res.json()).results?.[0]?.formattedAddress;
+      return street ? [{ street: street.slice(0, 250), coords }] : [];
+    } catch {
+      check(false, "Ko‘cha aniqlanmadi. Manzilni yozing.", 503);
+    }
+  }
   if (!search || (!simulation && !process.env.GEOCODER_URL)) return [];
   if (simulation)
     return simulated(op, q, coords).slice(0, op === "suggest" ? 6 : 1);

@@ -149,7 +149,7 @@ const badging = run(sdk("aapt.exe"), "dump", "badging", aligned).split("\n")[0];
 console.log(badging);
 if (
   !badging.includes(
-    "name='com.qaroqchipizza.app' versionCode='5' versionName='2.0.1'",
+    "name='com.qaroqchipizza.app' versionCode='7' versionName='2.0.3'",
   )
 )
   throw Error("Invalid package");
@@ -162,6 +162,10 @@ if (inspect) {
   );
   process.exit(0);
 }
+const expected=fs.readFileSync("android/signing-certificate.sha256","utf8").trim();
+if(expected!=="20d5df839a61aae6ddd768c0e024bb154f5cd0922f19ad5dd64dee878587959b")throw Error("Unexpected signing pin");
+const certificate=execFileSync(path.join(JAVA_HOME,"bin/keytool.exe"),["-exportcert","-keystore",KEYSTORE,"-storetype","PKCS12","-storepass:file",PASS_FILE,"-alias","qaroqchi"],{windowsHide:true,stdio:["ignore","pipe","ignore"]});
+if(createHash("sha256").update(certificate).digest("hex")!==expected)throw Error("Signing identity mismatch");
 const signed = temp("signed.apk");
 java(
   "apksigner",
@@ -178,7 +182,7 @@ java(
   signed,
   aligned,
 );
-const expected = fs.readFileSync("android/signing-certificate.sha256", "utf8").trim();
+
 if (!/^[a-f0-9]{64}$/.test(expected)) throw Error("Invalid pinned signer");
 const check = java("apksigner", "verify", "--verbose", "--print-certs", signed);
 if (
@@ -187,8 +191,8 @@ if (
   ) ||
   !check.includes("Verified using v2 scheme (APK Signature Scheme v2): true")
 )
-  throw Error("Pinned V2.0.1 signing certificate required");
-const dest = "Qaroqchi-Pizza-v2.0.1.apk";
+  throw Error("Pinned V2.0.3 signing certificate required");
+run(sdk("zipalign.exe"),"-c","4",signed);const dest = "Qaroqchi-Pizza-v2.0.3.apk";
 fs.copyFileSync(signed, dest, fs.constants.COPYFILE_EXCL);
 console.log(
   dest,

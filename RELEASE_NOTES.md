@@ -1,3 +1,26 @@
+# 3.1.0 · Android 2.0.3 (7) · 2026-12-29
+
+## Qurilmada tekshirish uchun imzolangan APK
+
+| Maydon | Qiymat |
+|---|---|
+| Fayl | Qaroqchi-Pizza-v2.0.3.apk |
+| Paket | com.qaroqchipizza.app |
+| Versiya | 2.0.3 (7), minSdk 24, targetSdk 35 |
+| Hajm | 2 313 597 bayt |
+| APK SHA-256 | `0ea43aa46a9cb89955099e7c746e202489476cdc837a94f895a7bdb5f2728994` |
+| Sertifikat SHA-256 | `20d5df839a61aae6ddd768c0e024bb154f5cd0922f19ad5dd64dee878587959b` |
+
+1. Egasi sinov telefonida faol versiyani o‘chirmasdan APK faylini ochadi yoki `adb install -r Qaroqchi-Pizza-v2.0.3.apk` buyrug‘ini bajaradi. Saqlangan savat, tarix, status paneli, klaviatura, orqaga tugmasi va GPS tekshiriladi.
+2. Bir xil raqamda boshqa build mavjud bo‘lsa, ikkitasini tarqatmang. Yangi versiya uchun yangi kod tanlang va qayta tekshiring.
+3. Hozir GitHub Release yaratilmagan. Tasdiqlanganidan keyin v2.0.3 reliziga aynan tekshirilgan fayl joylanadi. Ommaviy yuklab olingan nusxa hajmi va SHA-256 yuqoridagi qiymatlarga mos bo‘lishi kerak.
+4. Egasi admin panelidagi APK relizi bo‘limida versiya, kod, hajm, SHA-256 va GitHub Releases havolasini tekshiradi. Mijozlarga yuborishni faqat egasi faollashtiradi. Joriy 2.0.1 (5) sozlamasi o‘zgartirilmadi.
+
+## Avvalgi qaydlar
+
+PARTIAL. [Reliz shartlari](HANDOFF.md). Imzolangan yangi APK va ommaviy havola hali yo‘q. Chek oddiy buyurtma hujjati. Fiskal sertifikati yo‘q. PDF yoki printer uchun tizim dialogini ishlating. Dialogsiz chiqarish uchun alohida ruxsatli mahalliy printer agenti talab etiladi.
+---
+
 # Qaroqchi Pizza · V3.0 platform · Android 1.0.2
 
 ## Customer release text

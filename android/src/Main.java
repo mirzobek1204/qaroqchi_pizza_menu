@@ -36,13 +36,22 @@ public final class Main extends Activity {
  final Runnable checkOrders=new Runnable(){
   public void run(){
    if(!resumed)return;
-   if(!offline)web.evaluateJavascript("typeof orders==='undefined'?[]:orders.slice(0,12).map(o=>[o.id,o.status])",data->{
+   if(!offline)web.evaluateJavascript("window.qpNotifications ? window.qpNotifications() : null",data->{
+    if(!resumed||isDestroyed())return;
     try{
-     JSONArray rows=new JSONArray(data);
+     JSONObject state=new JSONObject(data);
+     boolean promos=state.optBoolean("promos");
+     if(getPreferences(0).getBoolean("promos",false)!=promos)
+       getPreferences(0).edit().putBoolean("promos",promos).apply();
+     JSONArray rows=state.getJSONArray("orders");
      for(int i=0;i<rows.length();i++){
       JSONArray item=rows.getJSONArray(i);
       int id=item.getInt(0);String next=item.getString(1),old=statuses.put(id,next);
       if(old!=null&&!old.equals(next))notifyOrder(id,next);
+      if(item.optBoolean(2)&&!getPreferences(0).getBoolean("late."+id,false)){
+       getPreferences(0).edit().putBoolean("late."+id,true).apply();
+       notifyOrder(id,"delayed");
+      }
      }
     }catch(Exception ignored){}
    });
@@ -56,6 +65,8 @@ public final class Main extends Activity {
    case "accepted": label="Buyurtma qabul qilindi";break;
    case "preparing": label="Tayyorlanmoqda";break;
    case "delivering":label="Yetkazib berilmoqda";break;
+   case "delayed":label="Buyurtmangiz kechikmoqda. Yangilangan vaqtni tekshiring.";break;
+   case "ready":label="Buyurtmangiz tayyor";break;
    case "done":label="Buyurtma yakunlandi";break;
    case "cancelled":label="Buyurtma bekor qilindi";break;
    default:return;
@@ -76,20 +87,33 @@ public final class Main extends Activity {
  protected void onNewIntent(Intent i){super.onNewIntent(i);openOrder(i);}
  protected void onCreate(Bundle state){
   super.onCreate(state);
-  web=new WebView(this);setContentView(web);
-  if(Build.VERSION.SDK_INT>=35)web.setOnApplyWindowInsetsListener((v,in)->{
+  // Size the WebView itself to the safe area so fixed HTML controls and
+  // the keyboard use the same viewport as ordinary page content.
+  FrameLayout frame=new FrameLayout(this);
+  frame.setBackgroundColor(0xfffffaf3);
+  web=new WebView(this);
+  frame.addView(web,new FrameLayout.LayoutParams(-1,-1));
+  setContentView(frame);
+  web.setBackgroundColor(0xfffffaf3);web.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+  if(Build.VERSION.SDK_INT>=30){
+   getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+   getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+   WindowInsetsController bars=getWindow().getInsetsController();
+   if(bars!=null)bars.setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+  }
+  if(Build.VERSION.SDK_INT>=30){getWindow().setDecorFitsSystemWindows(false);frame.setOnApplyWindowInsetsListener((v,in)->{
     android.graphics.Insets s=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
     v.setPadding(s.left,s.top,s.right,s.bottom);return WindowInsets.CONSUMED;
-  });
+  });frame.requestApplyInsets();}
   WebSettings w=web.getSettings();
-  w.setUserAgentString(w.getUserAgentString()+" QaroqchiPizza/2.0.1 (com.qaroqchipizza.app)");
+  w.setUserAgentString(w.getUserAgentString()+" QaroqchiPizza/2.0.3 (com.qaroqchipizza.app)");
   w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setGeolocationEnabled(true);
   w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
   web.setWebChromeClient(new WebChromeClient(){
    public void onGeolocationPermissionsShowPrompt(String o,GeolocationPermissions.Callback c){
     if(!SITE.equals(o)&&!(SITE+"/").equals(o)){c.invoke(o,false,false);return;}
-    if(checkSelfPermission(FINE)==0){c.invoke(o,true,false);return;}
+    if(checkSelfPermission(FINE)==0||checkSelfPermission(COARSE)==0){c.invoke(o,true,false);return;}
     geo=c;origin=o;requestPermissions(new String[]{FINE,COARSE},1);
    }
   });
@@ -100,7 +124,13 @@ public final class Main extends Activity {
    public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
     if(!req.isForMainFrame())return false;
     Uri url=req.getUrl();String scheme=url.getScheme();
-    if(SITE.equals(scheme+"://"+url.getAuthority()))return !"/".equals(url.getPath());
+    if(SITE.equals(scheme+"://"+url.getAuthority())){
+     if("/app/check-update".equals(url.getPath())&&req.hasGesture()&&!installing){
+      Toast.makeText(Main.this,"Yangilanish tekshirilmoqda…",Toast.LENGTH_SHORT).show();
+      io.execute(()->checkUpdate(true));
+     }
+     return !"/".equals(url.getPath());
+    }
     if("https".equals(scheme)||"tel".equals(scheme))try{startActivity(new Intent(Intent.ACTION_VIEW,url));}catch(Exception ignored){}
     return true;
    }
@@ -148,12 +178,13 @@ public final class Main extends Activity {
   if(!installing&&System.currentTimeMillis()-lastCheck>300000){lastCheck=System.currentTimeMillis();ui.postDelayed(()->{if(resumed&&!isDestroyed())io.execute(this::checkUpdate);else lastCheck=0;},3000);}
  }
  protected void onPause(){resumed=false;ui.removeCallbacks(checkOrders);android.webkit.CookieManager.getInstance().flush();super.onPause();}
- protected void onDestroy(){stopDownload();io.shutdownNow();web.destroy();super.onDestroy();}
+ protected void onDestroy(){stopDownload();ui.removeCallbacksAndMessages(null);io.shutdownNow();web.destroy();super.onDestroy();}
  static HttpURLConnection connect(String url)throws Exception{
   HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
   c.setConnectTimeout(15000);c.setReadTimeout(60000);c.setInstanceFollowRedirects(false);return c;
  }
- void checkUpdate(){
+ void checkUpdate(){checkUpdate(false);}
+ void checkUpdate(boolean manual){
   try{
    HttpURLConnection c=connect(SITE+"/api/app/update");
    StringBuilder data=new StringBuilder();
@@ -164,9 +195,10 @@ public final class Main extends Activity {
    int build=getPackageManager().getPackageInfo(getPackageName(),0).versionCode;
    ui.post(()->{if(!resumed||isDestroyed()){lastCheck=0;return;}
     JSONObject r=json.optJSONObject("release");
-    if(r!=null&&UpdateTransfer.available(build,r.optInt("code"),r.optInt("active")==1)){if(!prompted)offer(r);return;}
+    if(r!=null&&UpdateTransfer.available(build,r.optInt("code"),r.optInt("active")==1)){if(manual||!prompted)offer(r);return;}
+    if(manual){Toast.makeText(this,"Sizda so‘nggi faol versiya o‘rnatilgan",Toast.LENGTH_LONG).show();return;}
     JSONArray news=json.optJSONArray("news");
-    if(news!=null)for(int j=0;j<news.length();j++){
+    if(news!=null&&getPreferences(0).getBoolean("promos",false))for(int j=0;j<news.length();j++){
      JSONObject item=news.optJSONObject(j);if(item==null)continue;
      String key="read."+item.optInt("id");
      if(!getPreferences(0).getBoolean(key,false)){
@@ -177,7 +209,7 @@ public final class Main extends Activity {
    HttpURLConnection stats=connect(SITE+"/api/app/version");stats.setDoOutput(true);stats.setRequestProperty("Content-Type","application/json");
    try(OutputStream o=stats.getOutputStream()){o.write(("{\"code\":"+build+"}").getBytes("UTF-8"));}
    stats.getResponseCode();stats.disconnect();
-  }catch(Exception ignored){lastCheck=0;}
+  }catch(Exception ignored){lastCheck=0;if(manual)ui.post(()->Toast.makeText(this,"Yangilanishni tekshirib bo‘lmadi",Toast.LENGTH_LONG).show());}
  }
  void offer(JSONObject r){
   prompted=true;

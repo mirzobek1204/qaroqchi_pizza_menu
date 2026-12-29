@@ -1,5 +1,5 @@
 "use strict";
-const { db } = require("../db");
+const { db, pg } = require("../db");
 const { check, local } = require("./settings");
 const { orders } = require("./orders");
 const DAY = 86400000;
@@ -72,9 +72,20 @@ async function overview(now = Date.now()) {
       return `COALESCE(SUM(CASE WHEN status='done' AND updated_at>=? AND updated_at<? THEN total ELSE 0 END),0) AS s${i}${j}`;
     }),
   );
+  const minutes = pg
+    ? "EXTRACT(EPOCH FROM (finish.at::timestamptz-started.at::timestamptz))/60"
+    : "(julianday(finish.at)-julianday(started.at))*1440";
+  const duration = (a, b) =>
+    "(SELECT ROUND(AVG(" +
+    minutes +
+    ")) FROM activity started JOIN activity finish ON started.subject=finish.subject WHERE started.action='order." +
+    a +
+    "' AND finish.action='order." +
+    b +
+    "')";
   const row = await db
     .prepare(
-      `SELECT ${expressions.join(",")},
+      `SELECT ${expressions.join(",")},${duration("preparing", "ready")} AS prep_avg,${duration("delivering", "done")} AS drive_avg,
  count(*) AS orders,count(CASE WHEN status='done' THEN 1 END) AS completed,count(CASE WHEN status='cancelled' THEN 1 END) AS cancelled,
  count(CASE WHEN mode='delivery' THEN 1 END) AS delivery,coalesce(sum(CASE WHEN status='done' THEN total ELSE 0 END),0) AS revenue,
  (SELECT count(*) FROM customers) AS customers,
@@ -89,6 +100,8 @@ async function overview(now = Date.now()) {
     active: row.orders - row.completed - row.cancelled,
     completed: row.completed,
     cancelled: row.cancelled,
+    avgPrep: row.prep_avg == null ? null : Math.round(row.prep_avg),
+    avgDrive: row.drive_avg == null ? null : Math.round(row.drive_avg),
     average: row.completed ? Math.round(row.revenue / row.completed) : null,
     customers: row.customers,
     returning: row.returning_count,

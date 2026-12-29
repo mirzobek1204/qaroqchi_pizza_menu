@@ -1,6 +1,6 @@
 {
   "name": "qaroqchi-pizza",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Qaroqchi Pizza — buyurtma tizimi (mijoz sayti + admin panel + API)",
   "private": true,
   "engines": {
@@ -12,7 +12,7 @@
     "seed": "node server/seed.js",
     "admin": "node server/admin.js",
     "backup": "node server/backup.js",
-    "test": "node --test test/api.test.js test/v23.test.js test/continuation.test.js test/hours.test.js test/reports.test.js test/management.test.js test/v30.test.js test/active-order.test.js test/admin-alarm-promo.test.js",
+    "test": "node --test test/import-orders.test.js test/v31.test.js test/api.test.js test/v23.test.js test/continuation.test.js test/hours.test.js test/reports.test.js test/management.test.js test/v30.test.js test/active-order.test.js test/admin-alarm-promo.test.js",
     "test:relay": "node test/relay.js",
     "e2e:latency": "node test/latency.js",
     "e2e:recovery": "node test/recovery.js",
@@ -28,6 +28,8 @@
     "preview:local": "node server/preview.js --mock --isolated",
     "start:local": "node server/preview.js --mock --isolated",
     "preview:mock": "node server/preview.js --mock",
+    "e2e:map": "node test/map-browser.js",
+    "e2e:v31": "node test/v31-browser.js",
     "e2e:account": "node test/account-browser.js",
     "preview:devsms": "node server/preview.js --manual-sms",
     "sms:balance": "node server/check-balance.js",

@@ -4,7 +4,9 @@ const { chromium } = require("playwright");
 const start = require("./fixture");
 (async () => {
   const app = await start(),
-    browser = await chromium.launch({ channel: "chrome" });
+    browser = await chromium.launch({
+      channel: process.env.QP_BROWSER || "chrome",
+    });
   try {
     const staff = await browser.newContext();
     await staff.request.post(app.url + "/api/admin/login", {

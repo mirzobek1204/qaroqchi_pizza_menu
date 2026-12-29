@@ -30,7 +30,7 @@ async function guest(req, res, next) {
   if (!read(req, "qp_guest"))
     res.cookie("qp_guest", id, { ...options, maxAge: 180 * 86400000 });
   req.owner = hash(id);
-  await customer.attach(req);
+  if (!req.customer) await customer.attach(req);
   if (req.customerId) req.owner = "customer:" + req.customerId;
   next();
 }

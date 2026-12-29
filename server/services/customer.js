@@ -45,6 +45,79 @@ function cookieOptions(maxAge = 30 * 86400000) {
     maxAge,
   };
 }
+async function register(req, res, previousOwner) {
+  check(!(await current(req)), "Profil allaqachon ochilgan", 409);
+  const session = token(),
+    now = nowIso(),
+    recovery = req.body.recovery;
+  const id = await tx(async () => {
+    let id;
+    if (recovery) {
+      const row = await db
+        .prepare("SELECT id FROM customers WHERE recovery_hash=?")
+        .get(hash(str(recovery, 80)));
+      check(row, "Tiklash kaliti yaroqsiz", 403);
+      id = row.id;
+      await db
+        .prepare("UPDATE customers SET recovery_hash=NULL WHERE id=?")
+        .run(id);
+      await db
+        .prepare("DELETE FROM customer_sessions WHERE customer_id=?")
+        .run(id);
+    } else {
+      const given = str(req.body.given, 35),
+        family = str(req.body.family, 34);
+      check(
+        [given, family].every((v) => /\p{L}/u.test(v)),
+        "Ism va familiyani kiriting",
+      );
+      const raw = str(req.body.phone, 24).replace(/[\s()-]/g, "");
+      const phone = normalizePhone(/^\d{9}$/.test(raw) ? "+998" + raw : raw);
+      // phone remains the unique verified identity key. Unverified contacts never match it.
+      id = (
+        await db
+          .prepare(
+            "INSERT INTO customers(phone,contact_phone,name,verified_at,created_at,updated_at) VALUES(?,?,?,?,?,?) RETURNING id",
+          )
+          .get(
+            "unverified:" + token(),
+            phone,
+            given + " " + family,
+            "",
+            now,
+            now,
+          )
+      ).id;
+      // An existing device cookie, matching normalized phone and explicit
+      // opt-in are all required. No account lookup or transfer on recovery.
+      if (previousOwner && req.body.importOrders === true) {
+        await db
+          .prepare(
+            "UPDATE orders SET customer_id=?,owner=? WHERE customer_id IS NULL AND owner=? AND phone=?",
+          )
+          .run(id, "customer:" + id, previousOwner, phone);
+      }
+    }
+    await db
+      .prepare(
+        "INSERT INTO customer_sessions(hash,customer_id,expires,created_at) VALUES(?,?,?,?)",
+      )
+      .run(hash(session), id, Date.now() + 30 * 86400000, now);
+    return id;
+  });
+  res
+    .cookie("qp_customer", session, cookieOptions())
+    .set("Cache-Control", "no-store")
+    .json({ ok: true, id });
+}
+async function recovery(req, res) {
+  check(req.customerId, "Profilga kiring", 401);
+  const value = token();
+  await db
+    .prepare("UPDATE customers SET recovery_hash=? WHERE id=?")
+    .run(hash(value), req.customerId);
+  res.set("Cache-Control", "no-store").json({ value });
+}
 async function requestCode(req, res, sms) {
   const phone = normalizePhone(req.body.phone);
   const provider = process.env.SMS_PROVIDER || "mock";
@@ -258,10 +331,12 @@ async function profile(c) {
   return {
     id: c.id,
     name: c.name,
-    phone: c.phone,
+    phone: c.contact_phone || c.phone,
+    verified: !!c.verified_at,
+    preferences: JSON.parse(c.preferences || "{}"),
     addresses: await db
       .prepare(
-        "SELECT id,address,apartment,landmark,lat,lng FROM customer_addresses WHERE customer_id=? ORDER BY consent_at DESC",
+        "SELECT id,address,entrance,label,apartment,landmark,lat,lng FROM customer_addresses WHERE customer_id=? ORDER BY consent_at DESC",
       )
       .all(c.id),
     favorites: (
@@ -275,7 +350,15 @@ async function profile(c) {
 }
 async function update(c, b) {
   await tx(async () => {
-    if (b.action === "address") {
+    if (b.action === "preferences") {
+      c.preferences = JSON.stringify({
+        orders: b.orders === true,
+        promos: b.promos === true,
+      });
+      await db
+        .prepare("UPDATE customers SET preferences=? WHERE id=?")
+        .run(c.preferences, c.id);
+    } else if (b.action === "address") {
       check(b.consent === true, "Manzilni saqlashga rozilik bering");
       const address = str(b.address, 250),
         apartment = str(b.apartment || "", 40, false),
@@ -332,6 +415,17 @@ async function update(c, b) {
           )
           .run(c.id, address, apartment, landmark, lat, lng, nowIso());
       }
+      await db
+        .prepare(
+          "UPDATE customer_addresses SET entrance=?,label=? WHERE customer_id=? AND address=? AND apartment=?",
+        )
+        .run(
+          str(b.entrance || "", 100, false),
+          str(b.label || "", 30, false),
+          c.id,
+          address,
+          apartment,
+        );
     } else if (b.action === "remove-address") {
       check(
         (
@@ -361,10 +455,26 @@ async function update(c, b) {
         .run(c.id, b.id);
     } else {
       const name = str(b.name, 70);
+      check(
+        !c.contact_phone ||
+          name.split(/\s+/).filter((x) => /\p{L}/u.test(x)).length >= 2,
+        "Ism va familiya kiriting",
+      );
       check(name.length >= 2, "Ismingizni kiriting");
       await db
-        .prepare("UPDATE customers SET name=?,updated_at=? WHERE id=?")
-        .run(name, nowIso(), c.id);
+        .prepare(
+          "UPDATE customers SET name=?,contact_phone=?,updated_at=? WHERE id=?",
+        )
+        .run(
+          name,
+          c.contact_phone && b.phone !== undefined
+            ? normalizePhone(b.phone)
+            : c.contact_phone,
+          nowIso(),
+          c.id,
+        );
+      if (c.contact_phone && b.phone !== undefined)
+        c.contact_phone = normalizePhone(b.phone);
       c.name = name;
     }
   });
@@ -381,7 +491,9 @@ async function list(query = {}) {
   if (query.q) {
     const term =
       "%" + require("./settings").str(query.q, 90).toLowerCase() + "%";
-    where.push("(lower(c.name) LIKE ? OR c.phone LIKE ?)");
+    where.push(
+      "(lower(c.name) LIKE ? OR COALESCE(c.contact_phone,c.phone) LIKE ?)",
+    );
     args.push(term, term.replace(/ /g, ""));
   }
   const segment = new Map([
@@ -395,7 +507,7 @@ async function list(query = {}) {
   if (query.page) args.push(offset);
   return await db
     .prepare(
-      `SELECT c.id,c.name,c.phone,c.created_at,c.verified_at,
+      `SELECT c.id,c.name,COALESCE(c.contact_phone,c.phone) AS phone,c.created_at,c.verified_at,
     count(o.id) total_orders, count(CASE WHEN o.status='done' THEN 1 END) completed_orders,
     COALESCE(sum(CASE WHEN o.status='done' THEN o.total ELSE 0 END),0) total_spent,
     max(o.created_at) last_order_at FROM customers c LEFT JOIN orders o ON o.customer_id=c.id ${where.length ? "WHERE " + where.join(" AND ") : ""} GROUP BY c.id ${having} ORDER BY c.id DESC ${query.page ? "LIMIT 13 OFFSET ?" : ""}`,
@@ -403,6 +515,8 @@ async function list(query = {}) {
     .all(...args);
 }
 module.exports = {
+  register,
+  recovery,
   otpRules,
   profile,
   update,

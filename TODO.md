@@ -1,3 +1,12 @@
+# 3.1.0 · Android 2.0.3 (7) · 2026-12-29
+
+[O‘tish rejasi](HANDOFF.md) bo‘yicha Google production sozlamalari, eski Android mijozlarining yangilanishi, telefon va printer sinovi, Firebase, zaxira, 005 hamda jonli 3.1 relizi kutmoqda. APK imzolandi.
+
+## Avvalgi qaydlar
+
+V2 kalit arxivi, Android qurilma sinovi, Firebase, Render Google kalitlari, eski APK mijozlari o‘tishi, 005 migratsiyasi, deploy, printer va tarqatish [HANDOFF.md](HANDOFF.md) bo‘yicha qolgan.
+---
+
 # V3.0 open work
 
 | Status | Remaining work |

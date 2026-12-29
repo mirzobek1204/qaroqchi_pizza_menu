@@ -1,7 +1,7 @@
 ﻿/* One loader per provider. Map instances belong to their visible container. */
 (function () {
   "use strict";
-  const BERUNIY = [60.739171875, 41.6900375];
+  const center = () => [r.restaurantLng, r.restaurantLat];
   let configPromise;
   const empty = () => ({ destroy() {} });
   const timeout = (promise, ms) =>
@@ -98,7 +98,7 @@
             sessionToken: session,
             includedRegionCodes: ["uz"],
             locationBias: {
-              center: { lat: BERUNIY[1], lng: BERUNIY[0] },
+              center: { lat: center()[1], lng: center()[0] },
               radius: 25000,
             },
           });
@@ -132,8 +132,19 @@
   }
 
   async function openGoogleMap(container, options) {
-    let map, marker, gpsMarker, listener, watchdog;
+    let map,
+      marker,
+      gpsMarker,
+      listener,
+      watchdog,
+      observer,
+      controls,
+      disposed = false;
     function destroy() {
+      disposed = true;
+      observer?.disconnect();
+      controls?.remove();
+      delete container.dataset.pin;
       clearTimeout(watchdog);
       window.removeEventListener("qp-google-denied", failed);
       listener?.remove();
@@ -161,15 +172,16 @@
       container.replaceChildren();
       window.addEventListener("qp-google-denied", failed);
       map = new maps.Map(container, {
-        mapId: cfg.googleMapId || undefined,
+        mapId: options.editable ? undefined : cfg.googleMapId || undefined,
         renderingType: maps.RenderingType.RASTER,
         cameraControl: false,
         center: { lat: options.coords[1], lng: options.coords[0] },
         zoom: options.zoom || 15,
-        mapTypeControl: !!options.editable,
-        mapTypeControlOptions: {
-          mapTypeIds: ["roadmap", "satellite", "hybrid"],
-        },
+        mapTypeId: options.editable
+          ? maps.MapTypeId.SATELLITE
+          : maps.MapTypeId.ROADMAP,
+        tilt: 0,
+        mapTypeControl: false,
         streetViewControl: false,
         fullscreenControl: false,
         zoomControl: !options.editable,
@@ -183,24 +195,91 @@
       });
       if (options.editable) {
         container.dataset.pin = "fixed";
-        let dragging = false;
-        map.addListener("dragstart", () => {
-          dragging = true;
-          options.onManual?.();
+        const frame = container.parentElement;
+
+        controls = document.createElement("div");
+        controls.className = "map-modes";
+        const modes = [
+          [maps.MapTypeId.SATELLITE, "Sputnik"],
+          [maps.MapTypeId.ROADMAP, "Xarita"],
+        ];
+        for (const [id, label] of modes) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = label;
+          button.setAttribute(
+            "aria-pressed",
+            String(id === maps.MapTypeId.SATELLITE),
+          );
+          button.onclick = () => {
+            map.setMapTypeId(id);
+            for (const child of controls.children)
+              child.setAttribute("aria-pressed", String(child === button));
+          };
+          controls.append(button);
+        }
+        frame.append(controls);
+        let previous = map.getCenter(),
+          moving = false,
+          checked;
+        observer = new ResizeObserver(() => {
+          if (!disposed) maps.event.trigger(map, "resize");
+        });
+        observer.observe(container);
+        const start = () => {
+          if (!moving) {
+            moving = true;
+            options.onManual?.();
+            frame.classList.add("moving");
+            options.onMoving?.(true);
+          }
+        };
+        map.addListener("dragstart", start);
+        map.addListener("center_changed", () => {
+          const c = map.getCenter();
+          if (previous && !previous.equals(c)) start();
         });
         map.addListener("idle", () => {
-          if (dragging) {
-            dragging = false;
-            const c = map.getCenter();
-            options.onChange([c.lng(), c.lat()]);
+          const c = map.getCenter();
+          if (moving) {
+            moving = false;
+            frame.classList.remove("moving");
+            options.onMoving?.(false);
+            if (!previous.equals(c)) options.onChange([c.lng(), c.lat()]);
+          }
+          previous = c;
+          if (
+            map.getMapTypeId() === maps.MapTypeId.SATELLITE &&
+            map.getZoom() >= 19 &&
+            maps.MaxZoomService &&
+            (!checked || !checked.equals(c))
+          ) {
+            checked = c;
+            new maps.MaxZoomService().getMaxZoomAtLatLng(c, (result) => {
+              if (
+                !disposed &&
+                c.equals(map.getCenter()) &&
+                map.getMapTypeId() === maps.MapTypeId.SATELLITE &&
+                result.status === "OK" &&
+                result.zoom < map.getZoom()
+              )
+                map.setZoom(result.zoom);
+            });
           }
         });
         listener = map.addListener("click", ({ latLng }) => {
           if (!latLng) return;
           options.onManual?.();
           map.setCenter(latLng);
-          options.onChange([latLng.lng(), latLng.lat()]);
+          previous = map.getCenter();
+          options.onChange([previous.lng(), previous.lat()]);
+          moving = false;
+          frame.classList.remove("moving");
+          options.onMoving?.(false);
         });
+        options.setPrevious = (next) => {
+          previous = new maps.LatLng(next[1], next[0]);
+        };
       } else
         marker = new AdvancedMarkerElement({
           map,
@@ -220,9 +299,9 @@
             gpsMarker = new maps.Circle({
               map,
               center: pos,
-              radius: 14,
+              radius: 1.4,
               fillColor: "#4285f4",
-              fillOpacity: 0.9,
+              fillOpacity: 0.7,
               strokeColor: "#fff",
               strokeWeight: 3,
               clickable: false,
@@ -230,6 +309,7 @@
           else gpsMarker.setCenter(pos);
         },
         setCoordinates(next, z) {
+          options.setPrevious?.(next);
           if (z) map.setZoom(z);
           if (marker) marker.position = { lat: next[1], lng: next[0] };
           map.setCenter({ lat: next[1], lng: next[0] });
@@ -476,7 +556,7 @@
     if (!container) return empty();
     const editable = !!options.editable;
     const kind = options.restaurant ? "restaurant" : "delivery";
-    let coords = options.coords || BERUNIY,
+    let coords = options.coords || center(),
       instance,
       requestedZoom,
       gps,
@@ -520,7 +600,7 @@
     async function init() {
       let map;
       try {
-        const cfg = await timeout(config(), 850).catch(() => ({}));
+        const cfg = await timeout(config(), 5000).catch(() => ({}));
         if (!alive()) return;
         const street = async () => {
           if (!alive()) return;
@@ -660,7 +740,9 @@
       config();
       leaflet().catch(() => {});
     },
-    center: BERUNIY,
+    get center() {
+      return center();
+    },
     mount,
     config,
     async lookup(request, signal) {
@@ -675,10 +757,10 @@
     },
     googleSearch,
     fallback,
-    navigation(lat, lng, provider = "yandex") {
+    navigation(lat, lng, provider = "google", origin) {
       const query = `${lat},${lng}`;
       return provider === "google"
-        ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`
+        ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}${origin ? `&origin=${origin.restaurantLat},${origin.restaurantLng}&travelmode=driving` : ""}`
         : `https://yandex.com/maps/?rtext=~${encodeURIComponent(query)}&rtt=auto`;
     },
   };

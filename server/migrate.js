@@ -153,5 +153,18 @@ module.exports = function migrate() {
           )
           .replace("GREATEST(", "MAX("),
       );
+    if (!hasColumn("orders", "visibility"))
+      db.exec(
+        require("node:fs").readFileSync(
+          require("node:path").join(__dirname, "migrations/005.sql"),
+          "utf8",
+        ),
+      );
+    for (const [k, v] of require("./location-upgrade")(
+      db.prepare("SELECT key,value FROM settings").all(),
+    ))
+      db.prepare(
+        "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      ).run(k, v);
   });
 };

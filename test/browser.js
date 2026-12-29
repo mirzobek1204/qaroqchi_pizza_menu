@@ -67,7 +67,7 @@ async function run() {
     await wait(a, "#auth");
     await a.fill("[name=username]", credentials.username);
     await a.fill("[name=password]", credentials.password);
-    await a.click("#auth button");
+    await a.click("#auth button[type=submit]");
     await wait(a, ".metrics");
     const b = await admin.newPage();
     await b.goto(url + "/admin");
@@ -226,9 +226,15 @@ async function run() {
     await a.setViewportSize({ width: 390, height: 844 });
     await click(a, "tab:orders");
     await take(a, "orders-mobile");
-    for (const status of ["accepted", "preparing", "ready", "done"])
+    for (const status of ["accepted", "preparing", "ready", "done"]) {
+      if (status === "preparing") await click(a, "lane:1");
       await click(a, "advance:2:" + status);
-    await shop.getByText("Olib ketildi", { exact: true }).first().waitFor();
+    }
+    await shop
+      .locator(".journey li")
+      .filter({ hasText: "Olib ketildi" })
+      .first()
+      .waitFor();
     await click(shop, "close");
     await a.setViewportSize({ width: 1366, height: 940 });
     await click(a, "tab:home");
