@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Qaroqchi Pizza · Boshqaruv</title>
+    <link rel="icon" href="/assets/logo.webp" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/base.css" />
+    <link rel="stylesheet" href="/admin/panel.css" />
+    <script defer src="/common.js"></script>
+    <script defer src="/maps.js"></script>
+    <script defer src="/admin/sound.js"></script>
+    <script defer src="/admin/operations.js"></script>
+    <script defer src="/admin/manage.js"></script>
+    <script defer src="/admin/business.js"></script>
+    <script defer src="/admin/panel.js"></script>
+    <script defer src="/pwa.js"></script>
+  </head>
+  <body>
+    <div id="login"></div>
+    <div id="panel" hidden>
+      <div id="shade" data-act="sidebar"></div>
+      <aside id="side" aria-label="Asosiy menyu"></aside>
+      <main>
+        <header class="between">
+          <div class="row">
+            <button
+              class="round"
+              data-act="sidebar"
+              aria-label="Menyu"
+              aria-controls="side"
+              aria-expanded="false"
+            >
+              <svg width="21" height="21">
+                <use href="/assets/icons.svg#panel-left" />
+              </svg>
+            </button>
+            <h1></h1>
+            <small id="health" role="status">Ulanish…</small>
+          </div>
+          <div class="row" id="tools"></div>
+        </header>
+        <div id="network" hidden class="warn">
+          Aloqa uzildi. Qayta ulanish kutilmoqda.
+        </div>
+        <div id="pending" aria-live="polite"></div>
+        <div id="warning"></div>
+        <div id="content"></div>
+      </main>
+    </div>
+    <dialog aria-label="Boshqaruv"></dialog>
+    <div id="notice" hidden role="status"></div>
+  </body>
+</html>

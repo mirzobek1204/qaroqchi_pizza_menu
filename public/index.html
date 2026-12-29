@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#fffaf5" />
+    <meta
+      name="description"
+      content="Qaroqchi Pizza — issiq pitsa, doner, burger va lavashni tez buyurtma qiling."
+    />
+    <title>Qaroqchi Pizza — Menyu</title>
+    <link rel="preload" as="fetch" href="/api/menu" crossorigin="anonymous" />
+    <!--qp-preview-->
+    <link href="/assets/logo.webp" rel="icon" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link
+      rel="preload"
+      href="/assets/dm-sans-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="image"
+      href="/assets/banner.webp"
+      fetchpriority="high"
+    />
+    <link rel="stylesheet" href="/base.css" />
+    <link rel="stylesheet" href="/shop.css" />
+    <link rel="stylesheet" href="/checkout.css" />
+    <script defer src="/common.js"></script>
+    <script defer src="/shop.js"></script>
+    <script defer src="/pwa.js"></script>
+  </head>
+  <body>
+    <header><div class="wrap" id="top"></div></header>
+    <main class="wrap">
+      <div id="message" role="status"></div>
+      <div id="promo-spotlight" hidden></div>
+      <div id="showcase">
+        <section class="hero" id="hero" aria-label="Qaroqchi Pizza">
+          <div class="hero-stage">
+            <img
+              class="hero-layer pizza-banner"
+              src="/assets/banner.webp"
+              fetchpriority="high"
+              alt=""
+            />
+          </div>
+          <div class="hero-shade"></div>
+          <div class="copy">
+            <span class="eyebrow">Haqiqiy ta'm · Qaroqchi Pizza</span>
+            <h1>Eng mazali pizzalar <span>siz uchun!</span></h1>
+            <p>
+              Sevimli taomingizni tanlang, savatga qo‘shing va buyurtmangizni
+              bir necha oddiy qadamda tayyorlang.
+            </p>
+            <button
+              type="button"
+              data-act="cat:0"
+              class="primary hero-cta"
+              disabled
+            >
+              Menyuni ko‘rish
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+              >
+                <use href="/assets/icons.svg#arrow-right"></use>
+              </svg>
+            </button>
+            <div class="hero-highlights">
+              <span
+                ><svg
+                  aria-hidden="true"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                >
+                  <use href="/assets/icons.svg#bike"></use>
+                </svg>
+                <b>Tez yetkazib berish<small>Sizga qulaylik uchun</small></b></span
+              ><span
+                ><svg
+                  aria-hidden="true"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                >
+                  <use href="/assets/icons.svg#badge-check"></use>
+                </svg>
+                <b>Sifatli mahsulotlar<small>Har kuni yangi ta’m</small></b></span
+              ><span
+                ><svg
+                  aria-hidden="true"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                >
+                  <use href="/assets/icons.svg#chef-hat"></use>
+                </svg>
+                <b>Professional oshpazlar<small>Tajriba va mahorat</small></b></span
+              >
+            </div>
+          </div>
+        </section>
+      </div>
+      <nav id="cats" class="rail" aria-label="Taomlar"></nav>
+      <label class="search catalog-search"><input type="search" id="search" placeholder="Mahsulot nomini qidiring..." aria-label="Mahsulot nomini qidiring" /></label>
+      <div id="results">
+        <div class="skeleton" role="status">Menyu yuklanmoqda…</div>
+      </div>
+    </main>
+    <footer id="aloqa"></footer>
+    <nav id="mobile" aria-label="Asosiy menyu"></nav>
+    <dialog aria-label="Tafsilotlar"></dialog>
+    <div id="notice" role="status" hidden></div>
+  </body>
+</html>

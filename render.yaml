@@ -1,0 +1,41 @@
+# Manual release. Provision the Neon schema before starting this service.
+services:
+  - type: web
+    name: qaroqchi-pizza
+    runtime: node
+    branch: release/qaroqchi-pizza-v2
+    autoDeployTrigger: commit
+    region: frankfurt
+    plan: free
+    buildCommand: npm ci --omit=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: ">=24.13.0 <25"
+      - key: NODE_ENV
+        value: production
+      - key: BIND_HOST
+        value: "0.0.0.0"
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: SITE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DB_ENGINE
+        value: postgres
+      - key: DATABASE_URL
+        sync: false
+      - key: PG_SCHEMA
+        value: qaroqchi
+      - key: SMS_PROVIDER
+        value: devsms
+      - key: SMS_LIVE_ENABLED
+        value: "0"
+      - key: SMS_MAX_COST_UZS
+        value: "214"
+      - key: SMS_BUDGET_UZS
+        value: "214"
+      - key: SMS_DAILY_LIMIT
+        value: "1"

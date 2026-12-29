@@ -1,0 +1,8 @@
+<resources>
+ <style name="Pizza" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowBackground">@drawable/start</item>
+  <item name="android:colorAccent">#B5122B</item>
+  <item name="android:statusBarColor">#850D20</item>
+  <item name="android:navigationBarColor">#201517</item>
+ </style>
+</resources>
