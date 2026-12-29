@@ -349,3 +349,256 @@ dialog.map-dialog:before {
 #welcome img:focus {
   outline: none;
 }
+
+body:has(.order-page[open]) > :is(header, main, footer, nav, #top, #mobile) {
+  display: none !important;
+}
+dialog.order-page[open] {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100%;
+  height: calc(100dvh - var(--keyboard, 0px));
+  max-height: none;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: 0;
+  background: #f7f5ef;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: none;
+}
+.order-wrap,
+.order-page .location-editor {
+  box-sizing: border-box;
+  width: min(100%, 740px);
+  margin: auto;
+  min-height: 100%;
+  background: white;
+  padding: calc(14px + env(safe-area-inset-top)) clamp(14px, 4vw, 36px) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.order-page .cart-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.order-page h2 {
+  flex: 1;
+  font-size: clamp(18px, 4vw, 24px);
+  padding: 0 !important;
+  margin: 0;
+}
+.checkout-steps {
+  list-style: none;
+  display: flex;
+  padding: 0;
+  margin: 0;
+  gap: 4px;
+}
+.checkout-steps li {
+  flex: 1;
+  padding: 10px 0;
+  text-align: center;
+  font-weight: 700;
+  font-size: clamp(10px, 2.7vw, 14px);
+  color: #716e66;
+  border-top: 4px solid #eee;
+}
+.checkout-steps b {
+  display: block;
+  margin: 0 auto 5px;
+}
+.checkout-steps .lit {
+  border-color: #ffbf00;
+  color: #322800;
+}
+.checkout-steps [aria-current] {
+  border-color: #bb251c;
+  color: #a61d14;
+}
+.order-page #checkout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+}
+.order-page .sticky {
+  margin: auto 0 0;
+  background: white;
+  bottom: 0;
+  position: sticky;
+  padding: 12px 0 calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid #eee;
+  z-index: 5;
+}
+.order-page .bill,
+.review-contact,
+.status-art {
+  background: #fff7e1;
+  border-radius: 18px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.review-line img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.review-line small {
+  display: block;
+}
+.order-page button {
+  min-height: 44px;
+}
+.order-page .status-art {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: #982318;
+}
+.order-page .ticket {
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .order-wrap,
+  .order-page .journey .current {
+    animation: enterOrder 0.2s ease-out;
+  }
+  .status-art.preparing svg {
+    animation: turnPizza 6s linear infinite;
+  }
+  .status-art.delivering svg {
+    animation: ride 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes turnPizza {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes ride {
+    from {
+      transform: translateX(-24px);
+    }
+    to {
+      transform: translate(24px, -3px);
+    }
+  }
+  @keyframes enterOrder {
+    from {
+      opacity: 0.4;
+      transform: translateY(6px);
+    }
+  }
+}
+
+.offers-zone {
+  margin: 18px 0;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.offers-zone .campaigns {
+  display: flex;
+  overflow: auto;
+  scroll-snap-type: x mandatory;
+  gap: 12px;
+}
+.offers-zone .campaign-card {
+  flex: 1 0 100%;
+  scroll-snap-align: start;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  min-height: 210px;
+  align-items: center;
+}
+.campaign-card strong {
+  color: #ffd447;
+  font:
+    900 clamp(1.7rem, 5vw, 2.6rem)/1.2 Manrope,
+    sans-serif;
+}
+.campaign-card small {
+  display: block;
+  max-width: 90%;
+}
+.announcement,
+.promo-entry {
+  padding: 14px;
+  background: #fff6de;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.promo-entry input {
+  min-width: 0;
+  flex: 1;
+}
+#promo-options small {
+  display: block;
+  font-size: 13px;
+  color: #6b4d16;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .announcement,
+  .bill b,
+  .badge {
+    animation: enterOrder 0.2s ease-out;
+  }
+}
+
+.order-page.expanded .location-editor {
+  padding: 0;
+  width: 100%;
+  margin: 0;
+}
+.order-page:before {
+  display: none !important;
+}
+
+.offers-zone .campaigns {
+  grid-row: auto;
+}
+.offers-zone .campaign-card small {
+  display: block;
+  line-height: 1.5;
+  color: white;
+}
+.offers-zone .campaign-countdown {
+  font-variant-numeric: tabular-nums;
+}
+.order-page .page-back {
+  flex: 0 0 44px;
+}
+.order-page .review-contact p {
+  margin: 6px 0;
+}
+.order-page .review-contact button {
+  display: block;
+  padding: 0;
+}
+.order-page .cart-title h2 {
+  max-width: none;
+}
+.order-page .bill {
+  gap: 10px;
+}
+.order-page .promo-entry {
+  gap: 10px;
+}
+.order-page .promo-entry button.full {
+  width: 100%;
+}
+.order-page .location-editor .map-tools button {
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .order-page button:active,
+  .add-cta:active {
+    transform: scale(0.97);
+  }
+}

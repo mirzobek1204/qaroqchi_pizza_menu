@@ -144,5 +144,14 @@ module.exports = function migrate() {
       created_at TEXT NOT NULL,
       UNIQUE(promo_id, customer_key, order_id)
     ); CREATE INDEX IF NOT EXISTS promo_redemptions_promo ON promo_redemptions(promo_id);`);
+    if (!hasColumn("orders", "bonus_used"))
+      db.exec(
+        require("node:fs")
+          .readFileSync(
+            require("node:path").join(__dirname, "migrations/004.sql"),
+            "utf8",
+          )
+          .replace("GREATEST(", "MAX("),
+      );
   });
 };

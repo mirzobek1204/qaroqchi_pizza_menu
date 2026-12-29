@@ -137,11 +137,54 @@ app.use((req, res, next) =>
     ? compress(req, res, next)
     : next(),
 );
+// Seed the very first paint with the public menu only. Never delay the shell on Neon.
+const storefront = require("node:fs").readFileSync(
+  path.resolve(__dirname, "../public/index.html"),
+  "utf8",
+);
+let preview = "";
+let expires = 0;
+function rememberMenu(data) {
+  const at = Date.now();
+  preview = JSON.stringify({ at, data: { ...data, campaigns: [] } }).replaceAll(
+    "<",
+    "\\u003c",
+  );
+  expires = at + 60000;
+}
+app.get("/", (req, res) => {
+  const seed = Date.now() < expires ? preview : "";
+  res
+    .set("Cache-Control", "no-cache")
+    .type("html")
+    .send(
+      seed
+        ? storefront.replace(
+            "<!--qp-preview-->",
+            () =>
+              '<script type="application/json" id="qp-preview">' +
+              seed +
+              "</script>",
+          )
+        : storefront,
+    );
+});
+app.locals.rememberMenu = rememberMenu;
 app.get("/admin", (req, res) =>
   res.sendFile(path.resolve(__dirname, "../admin/index.html")),
 );
 app.use("/admin", express.static(path.resolve(__dirname, "../admin")));
-app.use(express.static(path.resolve(__dirname, "../public")));
+app.use(
+  express.static(path.resolve(__dirname, "../public"), {
+    setHeaders(res, file) {
+      if (/\.(woff2|webp|svg)$/.test(file) || /leaflet\.(js|css)$/.test(file))
+        res.setHeader(
+          "Cache-Control",
+          "public, max-age=86400, stale-while-revalidate=604800",
+        );
+    },
+  }),
+);
 const limit = (n, ms = 60000) =>
   rateLimit({
     limit: n,
@@ -175,6 +218,13 @@ app.use(
     next();
   },
   express.json({ limit: "100kb" }),
+  (req, res, next) => {
+    if (req.is("application/json"))
+      settings.check(
+        req.body && typeof req.body === "object" && !Array.isArray(req.body),
+      );
+    next();
+  },
 );
 const places = require("./services/places");
 app.post("/api/places", limit(90), async (req, res, next) => {
@@ -198,7 +248,15 @@ const { record, history } = require("./services/activity");
 const wrap = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
 app.use("/api/menu", wrap(auth.guest), require("./routes/menu"));
-app.use("/api/promo", require("./routes/promo"));
+app.post(
+  "/api/promo/quote",
+  limit(60),
+  wrap(auth.guest),
+  wrap(async (req, res) =>
+    res.json(await orders.quote(req.body, req.customerId)),
+  ),
+);
+app.use("/api/promo", wrap(auth.guest), require("./routes/promo"));
 app.get(
   "/api/events",
   wrap(auth.guest),
@@ -211,6 +269,14 @@ app.get(
     next();
   },
   stream(false),
+);
+app.get(
+  "/api/wallet",
+  wrap(auth.guest),
+  wrap(async (req, res) => {
+    settings.check(req.customerId, "Profilga kiring", 401);
+    res.json(await require("./services/business").wallet(req.customerId));
+  }),
 );
 app.get(
   "/api/orders",
@@ -253,7 +319,9 @@ app.post(
     if (!result.repeat) {
       if (process.env.TELEGRAM_BOT_TOKEN)
         void telegram(
-          (await orders.orders(req.owner)).find((o) => o.id === result.id),
+          (await orders.orders(req.owner, { id: result.id })).find(
+            (o) => o.id === result.id,
+          ),
         );
     }
   }),
@@ -280,6 +348,7 @@ app.post(
         req.owner,
       ),
     );
+    notify("menu");
     res.json({ ok: true });
   }),
 );
@@ -357,6 +426,7 @@ app.post("/api/admin/login", limit(10, 600000), wrap(auth.login));
 app.use("/api/admin", wrap(auth.guard));
 app.post("/api/admin/password", limit(6, 600000), wrap(auth.changePassword));
 require("./routes/management")(app, wrap, limit);
+require("./routes/business")(app, wrap, limit);
 app.post(
   "/api/admin/logout",
   (req, res, next) => {
@@ -433,6 +503,7 @@ app.post(
       +req.params.id,
       await orders.transition(+req.params.id, req.body, null, req.adminId),
     );
+    if (["cancelled", "refund"].includes(req.body.status)) notify("menu");
     res.json({ ok: true });
   }),
 );
@@ -504,7 +575,15 @@ app.use((err, req, res, next) => {
   const status = err.status || 500;
   if (req.path === "/api/admin/login")
     console.warn("Admin login rejected", status);
-  if (status >= 500) console.error("Server xatosi", err.code || err.name);
+  if (status >= 500)
+    console.error(
+      JSON.stringify({
+        event: "request_failed",
+        status,
+        method: req.method,
+        code: err.code || err.name,
+      }),
+    );
   res.status(status).json({
     error: err.safe
       ? err.message
@@ -528,7 +607,13 @@ if (
       ? auth.syncLocalAdmin()
       : Promise.resolve();
   ready
-    .then(() => listen())
+    .then(() => {
+      void require("./services/menu")
+        .buildMenu()
+        .then(rememberMenu)
+        .catch(() => {});
+      return listen();
+    })
     .then(() =>
       app.listen(port, host, () =>
         console.log("Qaroqchi Pizza http://" + host + ":" + port),

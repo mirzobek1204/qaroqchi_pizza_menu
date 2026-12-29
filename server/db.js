@@ -38,7 +38,7 @@ async function menuRows() {
   `,
     `
     SELECT p.id, p.category_id, c.name AS category_name, p.name, p.description, p.image_path,
-           p.ingredients,p.stop_until,p.sample,p.is_available, p.is_featured, p.discount_percent, p.sort_order
+           p.bundle,p.ingredients,p.stop_until,p.sample,p.is_available, p.is_featured, p.discount_percent, p.sort_order
     FROM products p
     JOIN categories c ON c.id = p.category_id
     WHERE p.is_active = 1 AND p.sample=0
@@ -51,7 +51,7 @@ async function menuRows() {
     ORDER BY c.sort_order, c.id
   `,
     "SELECT key,value FROM settings",
-    "SELECT id,code,type,value,max_discount,min_subtotal,valid_from,valid_until,starts_at,expires_at,title,description,used_count,max_uses,public_announcement,paused,archived,is_active FROM promo_codes WHERE public_announcement=1 ORDER BY COALESCE(starts_at, created_at), id DESC",
+    "SELECT id,code,type,value,scope_product_ids,scope_category_ids,per_customer_limit,revision,announce,banner,max_discount,min_subtotal,valid_from,valid_until,starts_at,expires_at,title,description,used_count,max_uses,public_announcement,paused,archived,is_active FROM promo_codes WHERE public_announcement=1 ORDER BY COALESCE(starts_at, created_at), id DESC",
     "SELECT product_id id FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.status='done' GROUP BY product_id ORDER BY sum(qty) DESC LIMIT 6",
   ]);
 }

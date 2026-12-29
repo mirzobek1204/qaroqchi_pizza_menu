@@ -1,3 +1,46 @@
+# Qaroqchi Pizza V3.0 · local progress · 2026-12-29
+
+- **PASS** Added the active-order navigation indicator across the V3.0 storefront and Android's bundled storefront: cached count on restart, SSE-backed refresh, active status filtering, red badge/background, reduced-motion-safe pulse and zero/one/multiple browser coverage.
+
+## Completion checkpoint · 2026-12-29
+
+- **PASS** Local checkout, cash orders, tracking, campaign lifecycle, both quota races, admin reports and access checks. SQLite 37/37, loopback PostgreSQL 37/37, Chrome 12/12 SQLite and 2/2 PostgreSQL. Build, lint, relay and restart passed. The disposable PostgreSQL cluster in qa/pg30 was stopped. The isolated SQLite preview remains at http://127.0.0.1:3240/ and http://127.0.0.1:3240/admin.
+- **PARTIAL** Android update logic passed 9/9 offline JVM cases. The unsigned file passed AAPT, alignment, SHA-256 and 89 asset checks. Google Maps tiles and Places worked. Reverse geocoding returned REQUEST_DENIED.
+- **BLOCKED** No original signing files, Android device or emulator, or Firebase configuration. Prior releases share a certificate. Signing compatibility of the new APK cannot be established until it is signed with the same key.
+- **NOT TESTED** Device installation, Android foreground and background notifications, real SMS, remote APK download, human checkout time and field INP.
+- **Inspection file** Qaroqchi-Pizza-v1.0.2-UNSIGNED.apk in the project root, com.qaroqchipizza.app, 1.0.2 (3), 2,289,282 bytes, SHA-256 177d329b8f7ec66ac7f01492b0467a6717f06339458595be1076c340282b1e86. Never publish this file. See [release instructions](RELEASE_NOTES.md).
+- **Resume** Preserve the open merge and new files. No unresolved paths remain. Review the working tree together with the index. Continue with the signing environment and device QA when available. No remote changes were made.
+
+## Starting audit
+
+Local branch `release/qaroqchi-pizza-v2` had an unfinished merge between `1b216bc` and `2871291`. Both used Android 1.0.1 (2). The broken merge could not serve as a benchmark. Measurements use the last runnable local HEAD.
+
+| Initial classification | Areas inspected |
+| --- | --- |
+| IMPLEMENTED | Node and Express, PostgreSQL migrations and SQLite fallback, menu, guest and account sessions, DevSMS, address book, pickup and cash delivery, idempotency, order transitions, SSE, admin guard, archive, Android release management, automated fixtures and V2 docs |
+| PARTIAL | Promo scheduling and quotas, redemption history, public discovery, lifecycle reporting, GPS and Maps, receipt restoration, business hours, admin sound, Android update checks and transfer UI, mobile checkout and performance |
+| BROKEN | Nine unresolved merge paths affected ignore rules, Java, Android build, shared client, map loading, storefront, service worker, asset generation and account regression. Cancelled orders still consumed promo quota. |
+| MISSING | Full-page checkout, cart-aware promo recommendations, independent campaign announcements and preview, loyalty ledger, bundles, reorder, daily cost snapshots by order, expense entry, profit CSV, holiday calendar and background FCM |
+
+## Work log
+
+1. **P0** Resolved the nine conflicts. Preserved the V2.8 address module, Android back handling and receipt recovery along with the incoming thumbnail and menu preview work. Tightened OTP attempt handling, validation, error handling and dependency versions. Added an isolated preview command.
+2. **P1** Replaced the checkout popup flow with full-screen hash routes and sticky actions. Added summary, COD confirmation, return navigation, tracked receipt and four customer stages. Extended the existing promo tables and admin forms, backend quote and final validation, cart recommendations, carousel and announcement lifecycle.
+3. **P2** Upgraded the Java WebView shell and update workflow to 1.0.2 (3), including retry, cancellation, package, signer, integrity and version checks. Kept update history and owner-controlled activation.
+4. **P3** Added the finance dashboard, cost and wallet administration, daily and monthly data, CSV, campaign metrics and deduplicated order alerts.
+5. **P4** Added the disabled-by-default loyalty ledger, refund handling, variant bundles, reorder review and Asia/Tashkent holiday calendar.
+6. **P5** Integrated optimized assets, loading and motion changes, safe areas and reduced motion. Updated compression and sharp. Measured mobile performance against the local baseline.
+7. **P6** Both database suites now pass 37/37. The separate quota race uses three guest sessions sharing one normalized phone and no global cap. Chrome passed 12 SQLite scripts and two PostgreSQL reruns. Fixed the Windows APK asset separator issue. Verified 89 packaged files and nine JVM cases. The APK remains unsigned.
+8. **P7** Added [handoff](HANDOFF.md), [tests](TEST_REPORT.md), [security](SECURITY_REPORT.md), [performance](PERFORMANCE_REPORT.md), [release notes](RELEASE_NOTES.md) and [remaining checks](TODO.md).
+
+This is a local candidate. No deployment, production database operation, real campaign activation, release publication or remote Git write was performed.
+
+---
+
+## V2 archive
+
+Historical notes follow. The V3 instructions above supersede the previous launch, deployment and test guidance.
+
 # Qaroqchi Pizza V2.7
 
 Lokal testlar o‘tdi va Android APK imzolandi. Production bazasi va serveri yangilanmadi. [V2.7 qo‘llanmasi va sinovlar](V27.md)
@@ -190,3 +233,15 @@ DevSMS V1 transporti loyiha egasi bergan sxema bilan tayyorlandi. SMS kaliti faq
 - `test/browser.js`
 - `test/continuation.test.js`
 - `test/fixture.js`
+
+## Recovery update - 2026-12-29
+
+- PASS: Restored isolated local preview with `npm.cmd run start:local` (`server/preview.js --mock --isolated`). It uses SQLite at `data/local-v30/menu.db`, clears `DATABASE_URL`, and serves `http://127.0.0.1:3240/` plus `/admin`. `/healthz` returned HTTP 200 and `{"ok":true}` after a clean restart.
+- PASS: Targeted checkout and campaign browser flows completed after restart. `node test/fast-browser.js` passed remembered contact, delivery, pickup, coordinates and one order POST. `node test/v30-browser.js` passed checkout, tracking, promo, reorder, business, loyalty and combo assertions.
+- PASS: `npm.cmd test` completed 37/37 with zero failures. No production database or Render configuration was changed.
+- FIXED: Added `start:local` package script and changed browser transport errors to distinguish timeout from an unreachable server with Uzbek retry guidance.
+- FIXED SOURCE: Android now attempts to render the bundled storefront when its Render origin is unavailable, then offers retry. API traffic remains HTTPS to the configured Render origin. This source change was not compiled because no JDK or Android SDK tools are installed in this environment.
+- BLOCKED: The Android app source points to `https://qaroqchi-pizza-x9de.onrender.com`, not localhost. This environment resolves the host but TCP 443 is unreachable, so remote health and checkout could not be verified here. Device testing is unavailable.
+- BLOCKED: No original signing keystore or password file was found in the project, neighboring project directories, Downloads, Desktop, Documents or user environment variables. No replacement key was generated.
+- GIT: `git` executable is unavailable on PATH. Repository metadata shows branch `release/qaroqchi-pizza-v2` with `MERGE_HEAD` `28712917eb0a8fec4283407f434b1ee762f71b94` and `AUTO_MERGE` present. No reset, commit, push or destructive Git action was performed.
+- UPDATE: Android offline fallback now retries the Render origin every 15 seconds while the bundled storefront is visible. It still needs JDK/Android SDK compilation and a device or emulator check.

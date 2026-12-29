@@ -1,4 +1,4 @@
-const CACHE = "qaroqchi-static-v28-1";
+const CACHE = "qaroqchi-static-v30-1";
 const ASSETS = [
   "/",
   "/base.css",
@@ -8,6 +8,8 @@ const ASSETS = [
   "/address.js",
   "/checkout.css",
   "/assets/icons.svg",
+  "/assets/manrope.woff2",
+  "/assets/outfit-latin-wght-normal.woff2",
   "/pwa.js",
   "/shop.js",
   "/manifest.webmanifest",
@@ -52,8 +54,9 @@ self.addEventListener("fetch", (event) => {
   if (
     (!ASSETS.includes(url.pathname) &&
       !url.pathname.startsWith("/assets/food/") &&
-      !url.pathname.startsWith("/assets/leaflet/")) ||
-    url.search ||
+      !url.pathname.startsWith("/assets/leaflet/") &&
+      !url.pathname.startsWith("/assets/small/")) ||
+    (url.search && event.request.mode !== "navigate") ||
     url.pathname.startsWith("/admin") ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/uploads/")

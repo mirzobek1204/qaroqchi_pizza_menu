@@ -53,6 +53,11 @@ async function run() {
         };
       });
     }
+    await customer.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
     const shop = await customer.newPage(),
       a = await admin.newPage();
     await shop.goto(url);
@@ -126,30 +131,34 @@ async function run() {
     await click(shop, "cart");
     assert.equal(await shop.locator(".line").count(), 2);
     await shop.selectOption('[data-item="0"]', "2");
-    await shop.click('[data-act="map-location"]');
+    await click(shop, "qty:0:1");
+    await shop.click("#checkout .sticky button");
+    await click(shop, "map-location");
     await shop.fill("[name=address]", "Sinov ko‘chasi, 19");
     await shop.click('[data-act="confirm-location"]');
-    await shop.click(".recipient summary");
+
     await shop.fill("[name=name]", "Sinov");
     await shop.fill("[name=phone]", "+998 12");
-    await click(shop, "qty:0:1");
+
     assert.equal(await shop.inputValue("[name=name]"), "Sinov");
     await shop.click("#checkout .sticky button");
     await wait(shop, "#notice");
     assert.equal(await a.locator(".ordergrid article").count(), 0);
     await shop.fill("[name=phone]", "+998 90 000 00 00");
-    await shop.click(".extras summary");
+
     await shop.fill("[name=comment]", "Sinov buyurtmasi");
     await shop.evaluate(
       () => (document.querySelector("#notice").hidden = true),
     );
     await take(shop, "cart-mobile");
+    await shop.click("#checkout .sticky button");
+    await wait(shop, ".step-3");
     const sent = Date.now();
     await shop.click("#checkout .sticky button");
     await wait(a, '[data-act^="advance"]');
     await wait(shop, ".ticket");
     assert.equal(await shop.locator(".journey li").count(), 4);
-    await click(shop, "ticket:1");
+    assert.match(shop.url(), /#track\/1/);
     await wait(shop, ".details-sheet .total");
     await take(shop, "details-mobile");
     await a.waitForTimeout(1000);
@@ -159,15 +168,12 @@ async function run() {
     await b.reload();
     await wait(b, ".metrics");
     await click(b, "enable");
-    for (let i = 0; i < 90 && rings.length < 2; i++) await a.waitForTimeout(50);
-    assert.equal(rings.length, 2);
-    const ms = rings[1].time - rings[0].time;
-    console.log("Reminder interval (ms)", ms);
-    assert.ok(ms >= 2900 && ms < 3800);
+    await a.waitForTimeout(3300);
+    assert.equal(rings.length, 1);
     await click(a, "advance:1:accepted");
     await wait(shop, ".ticket .accepted");
     await a.waitForTimeout(3500);
-    assert.equal(rings.length, 2);
+    assert.equal(rings.length, 1);
     console.log("Accepted, no new sound after 3.5s");
     for (const status of ["preparing", "ready", "delivering", "done"]) {
       await click(a, "advance:1:" + status);
@@ -196,7 +202,9 @@ async function run() {
     await click(shop, "close");
     await click(shop, "add:1");
     await click(shop, "cart");
+    await shop.click("#checkout .sticky button");
     await click(shop, "mode:pickup");
+    await shop.click("#checkout .sticky button");
     await shop.click("#checkout .sticky button");
     await wait(a, '[data-act="advance:2:accepted"]');
     await wait(shop, ".ticket .new");
@@ -256,19 +264,9 @@ async function run() {
     await a.fill("[name=reason]", "Sinov");
     await a.click("#reject [type=submit]");
     await wait(a, ".ordergrid .cancelled");
-    for (let i = 0; i < 80 && rings.length < initial + 3; i++)
-      await a.waitForTimeout(50);
+    await a.waitForTimeout(3500);
     const n = rings.length;
-    console.log(
-      "Two new alerts and reminders (ms)",
-      rings.slice(initial).map((r) => r.time - rings[initial].time),
-    );
-    assert.ok(n >= initial + 3);
-    for (let j = initial + 2; j < n; j++)
-      assert.ok(
-        rings[j].time - rings[j - 1].time >= 2900,
-        "No duplicate reminders",
-      );
+    assert.equal(n, initial + 2);
     assert.ok(
       (
         await customer.request.post(url + "/api/orders/" + two + "/cancel", {
@@ -280,7 +278,7 @@ async function run() {
     await a.waitForTimeout(3400);
     assert.equal(rings.length, n);
     console.log(
-      "Pending reminders continue after rejection and stop on customer cancellation",
+      "One sound per order, including after rejection or cancellation",
     );
     await click(a, "tab:menu");
     await click(a, "edit:1");

@@ -19,6 +19,7 @@ const tabs = {
   customers: ["Mijozlar", "users"],
   promo: ["Promokodlar", "tag"],
   reviews: ["Sharhlar", "star"],
+  business: ["Moliya va jadval", "banknote"],
   reports: ["Hisobotlar", "chart-no-axes-column"],
   settings: ["Sozlamalar", "settings"],
   archive: ["Arxiv", "trash-2"],
@@ -208,7 +209,7 @@ function productForm(id) {
       "Toifa",
       catalog.categories.map((c) => [c.id, c.name]),
       p.category_id || productsFilter,
-    )}${field("ingredients", "Tarkibi", p.ingredients, 'maxlength="500"')}${field("description", "Tavsif", p.description, 'maxlength="500"')}${field("sort_order", "Tartib", p.sort_order ?? 100, 'type="number" min="0" max="100000" required')}${fileField()}${toggle("active", "Menyuda ko‘rsatish", p.is_active ?? true)}<small>Saqlangach, mijozlarga ko‘rinadi.</small>${toggle("featured", "Kapitan tanlovi", p.is_featured)}<div id="sizes" class="stack">${(p.sizes || [{}]).map(sizeLine).join("")}</div>${btn("addsize", "O‘lcham qo‘shish")}<small>O‘lcham bo‘lmasa, narx telefon orqali so‘raladi.</small>${submit()}</form>`,
+    )}${field("ingredients", "Tarkibi", p.ingredients, 'maxlength="500"')}${field("description", "Tavsif", p.description, 'maxlength="500"')}${field("sort_order", "Tartib", p.sort_order ?? 100, 'type="number" min="0" max="100000" required')}${fileField()}${toggle("active", "Menyuda ko‘rsatish", p.is_active ?? true)}<small>Saqlangach, mijozlarga ko‘rinadi.</small>${comboFields(p)}${toggle("featured", "Kapitan tanlovi", p.is_featured)}<div id="sizes" class="stack">${(p.sizes || [{}]).map(sizeLine).join("")}</div>${btn("addsize", "O‘lcham qo‘shish")}<small>O‘lcham bo‘lmasa, narx telefon orqali so‘raladi.</small>${submit()}</form>`,
   );
 }
 function categories() {
@@ -256,7 +257,10 @@ function bannerLine(b = {}) {
 function promoForm(id) {
   const p = catalog.promos.find((c) => c.id === +id) || {};
   const productOptions = catalog.products
-    .filter((x) => x.is_active)
+    .filter(
+      (x) =>
+        x.is_active || JSON.parse(p.scope_product_ids || "[]").includes(x.id),
+    )
     .map(
       (x) =>
         `<option value="${x.id}" ${JSON.parse(p.scope_product_ids || "[]").includes(x.id) ? "selected" : ""}>${esc(x.name)}</option>`,
@@ -285,8 +289,31 @@ function promoForm(id) {
         ["free_delivery", "Bepul yetkazish"],
       ],
       p.type || "percent",
-    )}${field("value", "Chegirma miqdori", p.value ?? 0, 'type="number" min="0" max="10000000" required')}${field("max_discount", "Maksimal chegirma (0 — cheksiz)", p.max_discount || 0, 'type="number" min="0" max="10000000" required')}${field("minimum", "Minimal buyurtma summasi", p.min_subtotal || 0, 'type="number" min="0" required')}<div class="row">${field("starts_at", "Boshlanish · Toshkent", localDate(p.starts_at), 'type="datetime-local"')}${field("expires_at", "Tugash · Toshkent", localDate(p.expires_at), 'type="datetime-local"')}</div><div class="row">${field("max_uses", "Jami limit (0 — cheksiz)", p.max_uses || 0, 'type="number" min="0" required')}${field("per_customer_limit", "Mijoz limiti (0 — cheksiz)", p.per_customer_limit || 0, 'type="number" min="0" required')}</div><label>Mahsulotlar bo‘yicha cheklash<select name="scope_products" multiple size="4">${productOptions}</select></label><label>Toifalar bo‘yicha cheklash<select name="scope_categories" multiple size="3">${categoryOptions}</select></label>${toggle("public_announcement", "Mijozlarga bannerda ko‘rsatish", p.public_announcement)}${toggle("active", "Faol", p.is_active ?? true)}${toggle("paused", "Vaqtincha to‘xtatilgan", p.paused)}${submit()}</form>`,
+    )}${field("value", "Chegirma miqdori", p.value ?? "", 'type="number" min="0" max="10000000" required')}${field("max_discount", "Maksimal chegirma (0 — cheksiz)", p.max_discount || 0, 'type="number" min="0" max="10000000" required')}${field("minimum", "Minimal buyurtma summasi", p.min_subtotal || 0, 'type="number" min="0" required')}<div class="row">${field("starts_at", "Boshlanish · Toshkent", localDate(p.starts_at), 'type="datetime-local"')}${field("expires_at", "Tugash · Toshkent", localDate(p.expires_at), 'type="datetime-local"')}</div><div class="row">${field("max_uses", "Jami limit (0 — cheksiz)", p.max_uses || 0, 'type="number" min="0" required')}${field("per_customer_limit", "Mijoz limiti (0 — cheksiz)", p.per_customer_limit || 0, 'type="number" min="0" required')}</div><label>Mahsulotlar bo‘yicha cheklash<select name="scope_products" multiple size="4">${productOptions}</select></label><label>Toifalar bo‘yicha cheklash<select name="scope_categories" multiple size="3">${categoryOptions}</select></label><label>Aksiya rasmi<input type="file" name="file" accept="image/png,image/webp,image/jpeg"></label>${toggle("public_announcement", "Ommaviy aksiya", p.public_announcement)}${toggle("announce", "Yangi aksiya haqida xabar berish", p.announce ?? true)}${select(
+      "state",
+      "Nashr holati",
+      [
+        ["draft", "Qoralama"],
+        ["active", "Faol / rejalashtirilgan"],
+        ["paused", "To‘xtatilgan"],
+      ],
+      !p.is_active ? "draft" : p.paused ? "paused" : "active",
+    )}<article id="campaign-preview"></article>${submit()}</form>`,
   );
+  const f = $("#promo"),
+    v = f.elements;
+  function preview() {
+    const free = v.type.value === "free_delivery",
+      percent = v.type.value === "percent";
+    v.value.disabled = free;
+    v.value.min = free ? 0 : 1;
+    v.value.max = percent ? 100 : 10000000;
+    const img = $(".file-preview", f)?.src || p.banner || "/assets/logo.webp";
+    $("#campaign-preview").innerHTML =
+      `<img alt="" src="${esc(img)}"><strong>${free ? "Yetkazish bepul" : percent ? esc(v.value.value) + "%" : money(v.value.value)}</strong><h3>${esc(v.title.value || v.code.value)}</h3><p>${esc(v.description.value)}</p><small>${esc(v.code.value)} · Min. ${money(v.minimum.value)}</small>`;
+  }
+  f.oninput = preview;
+  preview();
 }
 function promoCard(c, status) {
   const [label, cls] = status(c);
@@ -296,13 +323,14 @@ function promoCard(c, status) {
       : c.type === "fixed"
         ? money(c.value)
         : "Bepul yetkazish";
-  return `<article class="box promo-row"><div class="between"><div><b>${esc(c.code)}</b><small>${esc(c.title || "Kampaniya")}</small></div><span class="tag ${cls}">${label}</span></div><p>${offer} · ${c.used_count}${c.max_uses ? "/" + c.max_uses : ""} marta · minimum ${money(c.min_subtotal)}</p><div class="row">${btn("history:" + c.id, "Tarix", "light")}${c.archived ? "" : btn("code:" + c.id, icon("pen-line", 16) + "Tahrirlash", "light")}${btn("duplicate:" + c.id, "Nusxalash", "plain")}${c.archived ? "" : btn("pause:" + c.id, c.paused || !c.is_active ? "Yoqish" : "To‘xtatish", "plain")}${c.archived ? "" : btn("promo-archive:" + c.id, "Arxiv", "plain red")}</div></article>`;
+  return `<article class="box promo-row"><div class="between"><div><b>${esc(c.code)}</b><small>${esc(c.title || "Kampaniya")}</small></div><span class="tag ${cls}">${label}</span></div><p>${offer} · ${c.used_count}${c.max_uses ? "/" + c.max_uses : ""} marta · minimum ${money(c.min_subtotal)}</p><small>${c.public_announcement ? "Ommaviy" : "Maxfiy"} · Qoldiq ${c.max_uses ? Math.max(0, c.max_uses - c.used_count) : "∞"} · Yakunlangan ${c.metrics.completed || 0} · Bekor ${c.metrics.cancelled || 0} · Mijozlar ${c.metrics.customers || 0}</small><p>Chegirma ${money(c.metrics.savings || 0)} · Savdo ${money(c.metrics.revenue || 0)} · O‘rtacha ${money(Math.round(c.metrics.revenue / c.metrics.completed) || 0)}</p><div class="row">${btn("history:" + c.id, "Tarix", "light")}${c.archived ? "" : btn("code:" + c.id, icon("pen-line", 16) + "Tahrirlash", "light")}${btn("duplicate:" + c.id, "Nusxalash", "plain")}${c.archived ? "" : btn("pause:" + c.id, c.paused || !c.is_active ? "Yoqish" : "To‘xtatish", "plain")}${c.archived ? "" : btn("promo-archive:" + c.id, "Arxiv", "plain red")}</div></article>`;
 }
 function promos() {
   const status = (p) => {
     const now = serverNow();
     if (p.archived) return ["Arxiv", "cancelled"];
-    if (p.paused || !p.is_active) return ["To‘xtatilgan", "cancelled"];
+    if (!p.is_active) return ["Qoralama", "accepted"];
+    if (p.paused) return ["To‘xtatilgan", "cancelled"];
     if (p.starts_at && Date.parse(p.starts_at) > now)
       return ["Rejalashtirilgan", "accepted"];
     if (p.expires_at && Date.parse(p.expires_at) <= now)
@@ -322,7 +350,7 @@ function customerRows(customers) {
     customers
       .map(
         (c) =>
-          `<article class="box stack"><div class="between"><h3>${esc(c.name || "Nomsiz mijoz")}</h3><span class="tag done">${c.completed_orders > 1 ? "Qaytgan" : "Tasdiqlangan"}</span></div><a class="red" href="tel:${esc(c.phone)}">${esc(c.phone)}</a><p>Jami ${c.total_orders} · ${c.completed_orders} ta yakunlangan buyurtma · ${money(c.total_spent)}</p><small>O‘rtacha chek · ${c.completed_orders ? money(Math.round(c.total_spent / c.completed_orders)) : "—"}</small><small>Ro‘yxatdan o‘tgan: ${dateTime(c.created_at)}${c.last_order_at ? " · Oxirgi buyurtma: " + dateTime(c.last_order_at) : ""}</small>${btn("customer-history:" + c.id, "Buyurtmalar tarixi", "light")}${btn("revoke:" + c.id, "Sessiyalarni tugatish", "plain red")}</article>`,
+          `<article class="box stack"><div class="between"><h3> #${c.id} · ${esc(c.name || "Nomsiz mijoz")}</h3><span class="tag done">${c.completed_orders > 1 ? "Qaytgan" : "Tasdiqlangan"}</span></div><a class="red" href="tel:${esc(c.phone)}">${esc(c.phone)}</a><p>Jami ${c.total_orders} · ${c.completed_orders} ta yakunlangan buyurtma · ${money(c.total_spent)}</p><small>O‘rtacha chek · ${c.completed_orders ? money(Math.round(c.total_spent / c.completed_orders)) : "—"}</small><small>Ro‘yxatdan o‘tgan: ${dateTime(c.created_at)}${c.last_order_at ? " · Oxirgi buyurtma: " + dateTime(c.last_order_at) : ""}</small>${btn("customer-history:" + c.id, "Buyurtmalar tarixi", "light")}${btn("revoke:" + c.id, "Sessiyalarni tugatish", "plain red")}</article>`,
       )
       .join("") || '<p class="box">Mijoz topilmadi.</p>'
   );
@@ -340,8 +368,10 @@ function draw() {
     customers: customerView,
     categories: categoryView,
     reviews: reviewView,
+    business: businessPage,
     reports: reportsView,
   }[page]();
+  if (page === "business") businessView().catch(failure);
   if (page === "archive") loadArchive().catch(failure);
   if (page === "android") loadAndroid().catch(failure);
   drawer(false);
@@ -362,7 +392,7 @@ function go(id) {
 }
 async function change(body) {
   await api("admin/catalog", body);
-  await updateCatalog();
+  await updateCatalog(true);
 }
 actions(async (a, x, y, b) => {
   if (a === "tab") {
@@ -506,7 +536,8 @@ actions(async (a, x, y, b) => {
     const input = $("[name=code]", dialog);
     if (input)
       input.value =
-        "PIZZA" + Math.random().toString(36).slice(2, 7).toUpperCase();
+        "PIZZA" +
+        crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
   }
   if (a === "duplicate") {
     sheet(
@@ -516,7 +547,8 @@ actions(async (a, x, y, b) => {
         field(
           "code",
           "Yangi kod",
-          "PIZZA" + Math.random().toString(36).slice(2, 7).toUpperCase(),
+          "PIZZA" +
+            crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase(),
           "required maxlength=24",
         ) +
         submit() +
@@ -532,6 +564,13 @@ actions(async (a, x, y, b) => {
       action: a === "pause" ? "promo-pause" : "promo-archive",
       id: +x,
     });
+  }
+  if (
+    a === "delete-combo" &&
+    (await ask("To‘plam o‘chirilsinmi?", "O‘chirish"))
+  ) {
+    await change({ action: "delete-combo", id: +x });
+    closeSheet();
   }
   if (a === "edit") productForm(x);
   if (a === "categories") categories();
@@ -591,6 +630,7 @@ document.addEventListener("change", (e) => {
       }
       preview.src = reader.result;
       preview.alt = "Rasm ko‘rinishi";
+      e.target.form?.oninput?.();
     };
     reader.readAsDataURL(file);
   }
@@ -636,6 +676,15 @@ document.addEventListener("submit", async (e) => {
       }));
       await change({
         action: "product",
+        bundle: v.bundle
+          ? {
+              from: v.bundle_from,
+              to: v.bundle_to,
+              parts: Object.entries(v)
+                .filter(([k, n]) => k.startsWith("part_") && +n)
+                .map(([k, n]) => ({ sizeId: +k.slice(5), qty: +n })),
+            }
+          : undefined,
         id,
         name: v.name,
         category_id: +v.category_id,
@@ -711,8 +760,13 @@ document.addEventListener("submit", async (e) => {
         title: v.title,
         description: v.description,
         public_announcement: !!v.public_announcement,
-        paused: !!v.paused,
-        active: !!v.active,
+        announce: !!v.announce,
+        banner: await picture(
+          f,
+          catalog.promos.find((p) => p.id === id)?.banner || "",
+        ),
+        paused: v.state === "paused",
+        active: v.state !== "draft",
       });
       draw();
     }

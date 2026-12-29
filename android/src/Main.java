@@ -11,7 +11,6 @@ import android.widget.*;
 import org.json.*;
 import java.io.*;
 import java.net.*;
-import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -25,6 +24,13 @@ public final class Main extends Activity {
  long lastCheck;
  boolean resumed, installing, prompted, offline;
  JSONObject pending;
+ volatile boolean cancelled;
+ volatile HttpURLConnection transfer;
+ void stopDownload(){
+  cancelled=true;
+  HttpURLConnection current=transfer;
+  if(current!=null)new Thread(current::disconnect).start();
+ }
  final Handler ui=new Handler(Looper.getMainLooper());
  final Map<Integer,String> statuses=new HashMap<>();
  final Runnable checkOrders=new Runnable(){
@@ -76,7 +82,7 @@ public final class Main extends Activity {
     v.setPadding(s.left,s.top,s.right,s.bottom);return WindowInsets.CONSUMED;
   });
   WebSettings w=web.getSettings();
-  w.setUserAgentString(w.getUserAgentString()+" QaroqchiPizza/1.0.1 (com.qaroqchipizza.app)");
+  w.setUserAgentString(w.getUserAgentString()+" QaroqchiPizza/1.0.2 (com.qaroqchipizza.app)");
   w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setGeolocationEnabled(true);
   w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
@@ -100,7 +106,9 @@ public final class Main extends Activity {
    }
    public void onReceivedError(WebView v,WebResourceRequest req,WebResourceError e){if(req.isForMainFrame())retry();}
    public void onReceivedHttpError(WebView v,WebResourceRequest req,WebResourceResponse e){if(req.isForMainFrame())retry();}
-   public void onPageFinished(WebView v,String url){if(!offline&&url.startsWith(SITE+"/"))openOrder(getIntent());}
+   public void onPageFinished(WebView v,String url){
+    if(SITE.equals(url)||(SITE+"/").equals(url)){if(offline)offline=false;openOrder(getIntent());}
+   }
   });
   web.loadUrl(SITE+"/");
   if(Build.VERSION.SDK_INT>=33&&!getPreferences(0).getBoolean("asked",false)){
@@ -111,10 +119,22 @@ public final class Main extends Activity {
  void retry(){
   if(offline||isFinishing())return;
   offline=true;
-  new AlertDialog.Builder(this).setTitle("Saytga ulanib bo‘lmadi").setMessage("Internet aloqasini tekshiring.").setCancelable(false)
+  try{
+   InputStream in=getAssets().open("shop/index.html");
+   ByteArrayOutputStream out=new ByteArrayOutputStream();
+   byte[] buffer=new byte[8192];int n;
+   while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+   in.close();
+   web.loadDataWithBaseURL(SITE+"/offline/",out.toString("UTF-8"),"text/html","UTF-8",SITE+"/offline/");
+  }catch(Exception ignored){}
+  final Runnable reconnect = new Runnable(){ public void run(){
+   if(!offline||isFinishing())return;
+   web.loadUrl(SITE+"/");
+   ui.postDelayed(this,15000);
+  } }; ui.postDelayed(reconnect,15000);
+  new AlertDialog.Builder(this).setTitle("Aloqa vaqtincha uzildi").setMessage("Menyu qurilmadan ochildi. Internet tiklangach qayta urinib ko‘ring.").setCancelable(false)
    .setPositiveButton("Qayta urinish",(d,i)->{offline=false;web.loadUrl(SITE+"/");}).setNegativeButton("Chiqish",(d,i)->finish()).show();
- }
- public void onRequestPermissionsResult(int request,String[] names,int[] results){
+ } public void onRequestPermissionsResult(int request,String[] names,int[] results){
   super.onRequestPermissionsResult(request,names,results);
   if(request==1&&geo!=null){geo.invoke(origin,checkSelfPermission(COARSE)==0,false);geo=null;}
  }
@@ -125,10 +145,10 @@ public final class Main extends Activity {
  }
  protected void onResume(){
   super.onResume();resumed=true;ui.post(checkOrders);
-  if(!installing&&System.currentTimeMillis()-lastCheck>300000){lastCheck=System.currentTimeMillis();io.execute(this::checkUpdate);}
+  if(!installing&&System.currentTimeMillis()-lastCheck>300000){lastCheck=System.currentTimeMillis();ui.postDelayed(()->{if(resumed&&!isDestroyed())io.execute(this::checkUpdate);else lastCheck=0;},3000);}
  }
  protected void onPause(){resumed=false;ui.removeCallbacks(checkOrders);android.webkit.CookieManager.getInstance().flush();super.onPause();}
- protected void onDestroy(){io.shutdownNow();web.destroy();super.onDestroy();}
+ protected void onDestroy(){stopDownload();io.shutdownNow();web.destroy();super.onDestroy();}
  static HttpURLConnection connect(String url)throws Exception{
   HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
   c.setConnectTimeout(15000);c.setReadTimeout(60000);c.setInstanceFollowRedirects(false);return c;
@@ -144,7 +164,7 @@ public final class Main extends Activity {
    int build=getPackageManager().getPackageInfo(getPackageName(),0).versionCode;
    ui.post(()->{if(!resumed||isDestroyed()){lastCheck=0;return;}
     JSONObject r=json.optJSONObject("release");
-    if(r!=null&&r.optInt("code")>build){if(!prompted)offer(r);return;}
+    if(r!=null&&UpdateTransfer.available(build,r.optInt("code"),r.optInt("active")==1)){if(!prompted)offer(r);return;}
     JSONArray news=json.optJSONArray("news");
     if(news!=null)for(int j=0;j<news.length();j++){
      JSONObject item=news.optJSONObject(j);if(item==null)continue;
@@ -161,43 +181,52 @@ public final class Main extends Activity {
  }
  void offer(JSONObject r){
   prompted=true;
-  AlertDialog.Builder box=new AlertDialog.Builder(this).setTitle("Yangi versiya mavjud!").setMessage(r.optString("title")+" · "+r.optLong("size")/1024+" KB\n"+r.optString("text")).setPositiveButton("Yangilash",(d,i)->download(r));
+  String installed;
+  try{installed=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return;}
+  String description="Joriy versiya  "+installed+"\nYangi versiya  "+r.optString("title")+"   ·   "+String.format(Locale.ROOT,"%.2f MB",r.optLong("size")/1048576.0)+"\n\n"+r.optString("text");
+  AlertDialog.Builder box=new AlertDialog.Builder(this).setIcon(getApplicationInfo().icon).setTitle("Yangi versiya mavjud!").setMessage(description).setPositiveButton("Hozir yangilash",(d,i)->download(r));
   if(!r.optBoolean("mandatory"))box.setNegativeButton("Keyinroq",null);
   else box.setCancelable(false).setNegativeButton("Chiqish",(d,i)->finish());
   box.show();
  }
  void download(JSONObject r){
   if(installing)return;
-  installing=true;
-  ProgressDialog bar=new ProgressDialog(this);bar.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);bar.setTitle("Yangilanish yuklanmoqda");bar.setCancelable(false);bar.show();
+  installing=true;cancelled=false;
+  ProgressDialog bar=new ProgressDialog(this);bar.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);bar.setTitle("Yangilanish yuklanmoqda");bar.setCancelable(false);bar.setButton(DialogInterface.BUTTON_NEGATIVE,"Bekor qilish",(d,i)->stopDownload());bar.show();
   io.execute(()->{
+   File tmp=new File(getFilesDir(),"pending.apk");
    try{
     String link=r.getString("url");
     if(!link.matches("https://github[.]com/mirzobek1204/(Qaroqchi-Pizza-Releases|qaroqchi_pizza_menu)/releases/download/v[0-9.]+/Qaroqchi-Pizza-v[0-9.]+[.]apk"))throw new IOException();
     int size=r.getInt("size");if(size<1||size>300000000)throw new IOException();
-    HttpURLConnection c=connect(link);
+    HttpURLConnection c=transfer=connect(link);if(cancelled)throw new IOException();
     if(c.getResponseCode()==302){
      URL dest=new URL(c.getHeaderField("Location"));c.disconnect();
      if(!"https".equals(dest.getProtocol())||!dest.getHost().equals("release-assets.githubusercontent.com"))throw new IOException();
-     c=connect(dest.toString());
+     c=transfer=connect(dest.toString());if(cancelled)throw new IOException();
     }
     if(c.getResponseCode()!=200)throw new IOException();
-    File tmp=new File(getFilesDir(),"pending.apk");
-    MessageDigest hash=MessageDigest.getInstance("SHA-256");
-    int total=0;
+
     try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
-     byte[] buf=new byte[32768];int n;
-     while((n=in.read(buf))!=-1){total+=n;if(total>size)throw new IOException();hash.update(buf,0,n);out.write(buf,0,n);int progress=(int)(total*100L/size);ui.post(()->bar.setProgress(progress));}
+     UpdateTransfer.copy(in,out,size,r.getString("sha256"),new UpdateTransfer.Observer(){
+      public boolean stopped(){return cancelled;}
+      public void progress(int percent){ui.post(()->bar.setProgress(percent));}
+     });
     }
-    StringBuilder digest=new StringBuilder();for(byte b:hash.digest())digest.append(String.format(Locale.ROOT,"%02x",b&255));
-    if(total!=size||!digest.toString().equals(r.getString("sha256")))throw new IOException();
     PackageManager pm=getPackageManager();
     PackageInfo apk=pm.getPackageArchiveInfo(tmp.getPath(),PackageManager.GET_SIGNATURES);
     PackageInfo current=pm.getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES);
-    if(apk==null||!getPackageName().equals(apk.packageName)||apk.versionCode!=r.getInt("code")||apk.versionCode<=current.versionCode||current.signatures==null||current.signatures.length==0||!Arrays.equals(apk.signatures,current.signatures))throw new IOException();
+    if(cancelled||apk==null||!r.getString("title").equals(apk.versionName)||apk.applicationInfo==null||apk.applicationInfo.minSdkVersion>Build.VERSION.SDK_INT||!getPackageName().equals(apk.packageName)||apk.versionCode!=r.getInt("code")||apk.versionCode<=current.versionCode||current.signatures==null||current.signatures.length==0||!Arrays.equals(apk.signatures,current.signatures))throw new IOException();
     if(!tmp.renameTo(new File(getFilesDir(),"update.apk")))throw new IOException();
-    ui.post(()->{if(isDestroyed())return;bar.dismiss();pending=r;install();});
-   }catch(Exception e){ui.post(()->{if(isDestroyed())return;bar.dismiss();installing=false;Toast.makeText(this,"Yuklab bo‘lmadi. Qayta urinib ko‘ring.",Toast.LENGTH_LONG).show();offer(r);});}
+    ui.post(()->{if(isDestroyed())return;bar.dismiss();if(cancelled){installing=false;if(r.optBoolean("mandatory"))offer(r);return;}pending=r;install();});
+   }catch(Exception e){
+    ui.post(()->{if(isDestroyed())return;bar.dismiss();installing=false;
+     if(cancelled&&!r.optBoolean("mandatory")){new AlertDialog.Builder(this).setTitle("Yuklash bekor qilindi").setPositiveButton("Qayta urinish",(d,i)->download(r)).setNegativeButton("Keyinroq",null).show();return;}
+     new AlertDialog.Builder(this).setTitle("Yuklash yakunlanmadi").setMessage("Internet yoki APK faylini tekshiring.").setCancelable(false)
+      .setPositiveButton("Qayta urinish",(d,i)->download(r))
+      .setNegativeButton(r.optBoolean("mandatory")?"Chiqish":"Keyinroq",(d,i)->{if(r.optBoolean("mandatory"))finish();}).show();
+    });
+   }finally{if(transfer!=null)transfer.disconnect();transfer=null;tmp.delete();}
   });
  }
  void install(){
@@ -210,8 +239,8 @@ public final class Main extends Activity {
  }
  protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
-  if(pending==null)return;
+  if(pending==null||(request!=7&&request!=8))return;
   if(request==7&&Build.VERSION.SDK_INT>=26&&getPackageManager().canRequestPackageInstalls()){install();return;}
-  installing=false;if(result!=RESULT_OK)offer(pending);
+  installing=false;if(result!=RESULT_OK&&pending.optBoolean("mandatory"))offer(pending);pending=null;
  }
 }

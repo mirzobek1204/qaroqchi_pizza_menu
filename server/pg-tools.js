@@ -71,13 +71,14 @@ async function dump(db) {
       await c.query("SELECT version FROM schema_migrations ORDER BY version")
     ).rows;
     const version = rows.at(-1)?.version;
-    if (![1, 2, 3].includes(version)) throw Error("Unknown schema");
+    if (![1, 2, 3, 4].includes(version)) throw Error("Unknown schema");
     const live = tables
       .filter(
         (t) =>
           !["archive_entries", "app_content", "app_checks"].includes(t) ||
           version >= 3,
       )
+      .filter((t) => version >= 4 || !["bonus_ledger", "expenses"].includes(t))
       .filter((t) => t !== "activity" || version >= 2);
     await c.query("LOCK TABLE " + live.join(",") + " IN SHARE MODE");
     return snapshot(c, live);

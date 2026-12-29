@@ -1,3 +1,40 @@
+# Qaroqchi Pizza · V3.0 platform · Android 1.0.2
+
+## Customer release text
+
+- Buyurtmalarim belgisi faol buyurtmalar sonini real vaqtda ko‘rsatadi; u sahifa yangilanganda ham saqlanadi va buyurtma yakunlanganda yoki bekor qilinganda tozalanadi.
+
+Savat, manzil tanlash va buyurtmani tasdiqlash alohida sahifalarda ochiladi. Aksiyalarni ko‘rish, eng foydali promokodni tanlash va qancha tejaganingizni tekshirish mumkin. Buyurtmangizni to‘rt bosqichda kuzating yoki tarixdan qayta tanlang. Yangilanishni yuklab olish jarayonini ko‘rish, bekor qilish va qayta boshlash mumkin.
+
+## Inspection build only
+
+| Field | Value |
+| --- | --- |
+| Package | `com.qaroqchipizza.app` |
+| Version history checked | 1.0.0 (1), 1.0.1 (2) |
+| Candidate | 1.0.2 (3) |
+| Artifact | `Qaroqchi-Pizza-v1.0.2-UNSIGNED.apk` in the project root |
+| Bytes | 2,289,282 |
+| SHA-256 of unsigned file | `177d329b8f7ec66ac7f01492b0467a6717f06339458595be1076c340282b1e86` |
+| Previous certificate SHA-256 | `e7e01e61b9e36d632e7bb1d6448f4a249e5a4b98c987051ac927654271b3df4f` |
+| Signed release | BLOCKED by unavailable original keystore and password file |
+
+The unsigned APK cannot be installed or published. The local build used JDK 17, Android platform 36 and build tools 35.0.0. Compilation emitted a deprecated API warning. The manifest, zip alignment, 89 assets, checksum and offline transfer tests passed. Native compatibility requires a signed device test.
+
+## Future signing and publication
+
+1. Restore the existing signing identity in a private environment. Set `JAVA_HOME`, `ANDROID_JAR`, `BUILD_TOOLS`, `KEYSTORE` and `PASS_FILE`. Keep both signing files outside source control. Do not generate a replacement key.
+2. Run `npm run build` then `node android/build-windows.js`. The Windows build checks the package, version and original signer and requires v2 signing. `--unsigned` is only for inspection. Recheck with `apksigner verify --verbose --print-certs` and `zipalign -c 4`. Compute fresh bytes and SHA-256 on the **signed** APK.
+3. Test upgrade over the existing application without uninstalling. Verify cancellation, retries, corrupt file rejection, Android install permission and system confirmation, retention of login, preferences, cart and order history. The bundled shell retains the existing remote API origin. Use an isolated approved test origin for device QA.
+4. After authorization only, the planned GitHub Releases asset is `https://github.com/mirzobek1204/qaroqchi_pizza_menu/releases/download/v1.0.2/Qaroqchi-Pizza-v1.0.2.apk`. Verify downloaded bytes against the signed artifact. Create an inactive admin draft with version, numeric code, notes, URL, signed size and signed digest. Leave mandatory off. The owner controls activation and deactivation and can inspect audit history.
+5. Check active-only metadata, optional deferral until next launch, numeric comparison and failure recovery. Android requires installation confirmation. No silent installation or automatic uninstall is performed. No upload, publication or activation has taken place.
+
+---
+
+## V2 archive
+
+Historical notes follow. The V3 instructions above supersede the previous launch, deployment and test guidance.
+
 # Qaroqchi Pizza V2.7
 
 Mobil buyurtma soddalashtirildi. Karta yoki qo‘lda manzil, veb-adminda arxiv va qayta tiklash, Android ilovasi va reliz boshqaruvi qo‘shildi. [V2.7 qo‘llanmasi va sinovlar](V27.md)

@@ -184,9 +184,17 @@ async function verify(req, res) {
     Buffer.from(hash(phone + ":" + code)),
   );
   if (!good) {
-    await db
-      .prepare("UPDATE customer_otps SET attempts=attempts+1 WHERE id=?")
-      .run(row.id);
+    check(
+      (
+        await db
+          .prepare(
+            "UPDATE customer_otps SET attempts=attempts+1 WHERE id=? AND attempts<5 AND used=0 AND expires>?",
+          )
+          .run(row.id, Date.now())
+      ).changes,
+      "Yangi kod so‘rang",
+      429,
+    );
     check(false, "Tasdiqlash kodi noto‘g‘ri");
   }
   const session = token();
@@ -287,7 +295,21 @@ async function update(c, b) {
           "SELECT id FROM customer_addresses WHERE customer_id=? AND address=? AND apartment=?",
         )
         .get(c.id, address, apartment);
-      if (prior)
+      if (b.id != null) {
+        const id = int(b.id, 1);
+        check(!prior || prior.id === id, "Bu manzil avval saqlangan");
+        check(
+          (
+            await db
+              .prepare(
+                "UPDATE customer_addresses SET address=?,apartment=?,landmark=?,lat=?,lng=?,consent_at=? WHERE id=? AND customer_id=?",
+              )
+              .run(address, apartment, landmark, lat, lng, nowIso(), id, c.id)
+          ).changes,
+          "Manzil topilmadi",
+          404,
+        );
+      } else if (prior)
         await db
           .prepare(
             "UPDATE customer_addresses SET landmark=?,lat=?,lng=?,consent_at=? WHERE id=?",

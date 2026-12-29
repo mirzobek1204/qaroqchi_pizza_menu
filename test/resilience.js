@@ -74,6 +74,7 @@ const start = require("./fixture");
     );
     await click("add:1");
     await click("cart");
+    await p.click("#checkout .sticky button");
     await click("map-location");
     await p.evaluate(() =>
       Object.defineProperty(navigator, "geolocation", {
@@ -93,27 +94,34 @@ const start = require("./fixture");
     );
     await p.waitForSelector(".gps:visible");
     await click("confirm-location");
-    await p.click(".recipient summary");
+
     await p.fill("[name=name]", "Sinov");
     await p.fill("[name=phone]", "+998901230012");
     const submit = () => p.click("#checkout .sticky button");
-    await p.route(url + "/api/promo/MOCK", (r) =>
+    await click("step-back");
+    await p.route(url + "/api/promo/quote", (r) =>
       r.fulfill({
         json: {
-          code: "MOCK",
-          productIds: [],
-          categoryIds: [],
-          type: "percent",
-          min_subtotal: 0,
-          value: 10,
-          expires_at: new Date(Date.now() + 1300).toISOString(),
+          selected: {
+            savings: 4500,
+            promo: {
+              code: "MOCK",
+              productIds: [],
+              categoryIds: [],
+              type: "percent",
+              min_subtotal: 0,
+              value: 10,
+              expires_at: new Date(Date.now() + 1300).toISOString(),
+            },
+          },
         },
       }),
     );
-    await p.click(".extras summary");
+
     await p.fill("[name=code]", "MOCK");
     await click("promo");
     await p.waitForSelector('#checkout:has-text("Chegirma")');
+    await submit();
     await p.waitForTimeout(1400);
     await submit();
     await p.waitForSelector('#notice:has-text("muddati tugadi")');
@@ -136,8 +144,9 @@ const start = require("./fixture");
       return route.continue();
     });
     await submit();
+    await submit();
     await p.waitForSelector('#notice:has-text("Serverda")');
-    assert.equal(await p.locator(".line").count(), 1);
+    assert.equal(await p.locator(".review-line").count(), 1);
     await submit();
     await p.waitForSelector("#checkout[inert]");
     await p.evaluate(() => document.querySelector("#checkout").requestSubmit());

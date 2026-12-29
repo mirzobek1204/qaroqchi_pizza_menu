@@ -48,8 +48,8 @@ window.showAddressEditor = function (submit = false) {
       <div class="between"><label class="remember"><input type="checkbox" name="save_address"> Manzilni ${customerSession ? "profilimda" : "qurilmada"} saqlash</label>
       <select aria-label="Manzil turi" name="label"><option>Uy</option><option>Ish</option><option>Boshqa</option></select></div></details>
       <div class="sticky">${locationReturnToCart ? `<small>${esc(draft.name || "Mehmon")} · ${esc(draft.phone)} · ${money(totals().total)}</small>` : ""}
-      ${btn("confirm-location", submit ? "Buyurtma berish" : "Manzilni tasdiqlash", "sun full")}</div></div>`,
-    "map-dialog",
+      ${btn("confirm-location", submit ? "Davom etish" : "Manzilni tasdiqlash", "sun full")}</div></div>`,
+    locationReturnToCart ? "order-page map-dialog" : "map-dialog",
   );
   dialog.dataset.quote = String(mapTotal);
   const root = $("#location-map"),
@@ -202,7 +202,11 @@ window.showAddressEditor = function (submit = false) {
         choose(results[0], list.firstChild);
     } catch {
       if (root.isConnected && version === current)
-        message("Qidiruv ishlamadi. Manzilni qo‘lda kiriting.");
+        message(
+          op === "reverse"
+            ? "Nuqta saqlandi. Ko‘cha va uyni qo‘lda yozishingiz mumkin."
+            : "Qidiruv ishlamadi. Manzilni qo‘lda kiriting.",
+        );
     }
   }
   function pin([x, y], gps = false) {

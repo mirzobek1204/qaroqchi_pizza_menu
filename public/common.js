@@ -2,7 +2,8 @@ const $ = (q, root = document) => root.querySelector(q);
 const $$ = (q, root = document) => [...root.querySelectorAll(q)];
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (s) => "&#" + s.charCodeAt(0) + ";");
-const money = (n) => Number(n).toLocaleString("ru-RU") + " so‘m";
+const priceFormat = new Intl.NumberFormat("ru-RU");
+const money = (n) => priceFormat.format(Number(n)) + " so‘m";
 const icon = (n, size = 21) =>
   `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24"><use href="/assets/icons.svg#${n}"/></svg>`;
 const btn = (a, text, cls = "", label = "", attrs = "") =>
@@ -92,7 +93,13 @@ function toast(message) {
   toast.t = setTimeout(() => (box.hidden = true), 3600);
 }
 function failure(e) {
-  toast(e.status ? e.message : "Aloqa uzildi. Qayta urinib ko‘ring");
+  toast(
+    e.status
+      ? e.message
+      : e.name === "AbortError"
+        ? "Server javobi uzoq davom etdi. Qayta urinib ko‘ring."
+        : "Serverga ulanib bo‘lmadi. Internetni tekshiring va qayta urinib ko‘ring.",
+  );
 }
 function actions(fn) {
   document.addEventListener("click", async (e) => {
@@ -112,6 +119,11 @@ const dialog = $("dialog");
 const closeButton = () => btn("close", icon("x"), "round close", "Yopish");
 function sheet(html, cls = "") {
   if ($("#notice")) document.body.append($("#notice"));
+  const page = cls.includes("order-page");
+  if (dialog.open && page !== dialog.classList.contains("order-page"))
+    dialog.close();
+  if (page) dialog.setAttribute("role", "main");
+  else dialog.removeAttribute("role");
   const prior = dialog.dataset.view,
     focused = dialog.contains(document.activeElement)
       ? document.activeElement
@@ -126,16 +138,19 @@ function sheet(html, cls = "") {
   dialog.dataset.view = cls;
   dialog.className = cls;
   dialog.innerHTML =
-    (bottom
-      ? `<div class="sheet-bar">${btn("resize", "<i></i>", "grip", "Oynani kengaytirish", 'aria-expanded="false"')}${closeButton()}</div>`
-      : closeButton()) + html;
+    (page
+      ? ""
+      : bottom
+        ? `<div class="sheet-bar">${btn("resize", "<i></i>", "grip", "Oynani kengaytirish", 'aria-expanded="false"')}${closeButton()}</div>`
+        : closeButton()) + html;
   if (bottom) setTall(dialog.hasAttribute("data-tall"));
   dialog.setAttribute(
     "aria-label",
     $("h2", dialog)?.textContent || "Tafsilotlar",
   );
   if (!dialog.open) {
-    dialog.showModal();
+    if (page) dialog.show();
+    else dialog.showModal();
     dialog.scrollTop = 0;
   } else if (prior === cls) {
     dialog.scrollTop = scroll;
@@ -149,7 +164,9 @@ function sheet(html, cls = "") {
         ?.focus({ preventScroll: true });
   } else {
     dialog.scrollTop = 0;
-    $(".close", dialog).focus({ preventScroll: true });
+    $(".close, .cart-title button, .page-back", dialog)?.focus({
+      preventScroll: true,
+    });
   }
 }
 function setTall(tall) {
@@ -330,7 +347,11 @@ const steps = (o) => [
   "done",
 ];
 const statusText = (o, s = o.status) =>
-  o.mode === "pickup" && s === "done" ? "Olib ketildi" : labels[s];
+  o.refunded
+    ? "Pul qaytarildi"
+    : o.mode === "pickup" && s === "done"
+      ? "Olib ketildi"
+      : labels[s];
 const statusTag = (o) =>
   `<span class="tag ${o.status}">${statusText(o)}</span>`;
 const dateTime = (t) =>
@@ -347,9 +368,9 @@ const dateTime = (t) =>
 const deliveryPrice = (fee) =>
   fee ? money(fee) : '<span class="free">BEPUL</span>';
 const summary = (o) =>
-  `${o.items.map((x) => `<div class="between"><span>${x.qty} × ${esc(x.product_name)} · ${esc(x.size_label)}</span><b>${money(x.line_total)}</b></div>`).join("")}${o.discount ? `<div class="between">Chegirma <b>−${money(o.discount)}</b></div>` : ""}${o.mode === "delivery" ? `<div class="between">Yetkazish <b>${deliveryPrice(o.delivery_fee)}</b></div>` : ""}<div class="between total">${o.payment_method === "karta" ? "Karta" : "Naqd"}<b>${money(o.total)}</b></div>`;
-const photo = (p, cls = "") =>
-  `<img class="${cls}" loading="lazy" decoding="async" src="${esc(p.image || "/assets/logo.webp")}" alt="${esc(p.name)}">`;
+  `${o.items.map((x) => `<div class="between"><span>${x.qty} × ${esc(x.product_name)} · ${esc(x.size_label)}${x.components ? `<small> · ${esc(x.components)}</small>` : ""}</span><b>${money(x.line_total)}</b></div>`).join("")}${o.bonus_used ? `<div class="between">Bonus<b>−${money(o.bonus_used)}</b></div>` : ""}${o.discount ? `<div class="between">Chegirma <b>−${money(o.discount)}</b></div>` : ""}${o.mode === "delivery" ? `<div class="between">Yetkazish <b>${deliveryPrice(o.delivery_fee)}</b></div>` : ""}<div class="between total">${o.payment_method === "karta" ? "Karta" : "Naqd"}<b>${money(o.total)}</b></div>`;
+const photo = (p, cls = "", full = false) =>
+  `<img class="${cls}" loading="lazy" decoding="async" src="${esc((full ? p.image : p.image?.replace(/^\/assets\/food\/(\d+\.webp)$/, "/assets/small/$1")) || "/assets/logo.webp")}" alt="${esc(p.name)}">`;
 document.addEventListener(
   "error",
   (e) => {
@@ -358,7 +379,9 @@ document.addEventListener(
       !e.target.closest(".map-shell") &&
       !e.target.src.endsWith("logo.webp")
     )
-      e.target.src = "/assets/logo.webp";
+      e.target.src = e.target.src.includes("/assets/small/")
+        ? e.target.src.replace("/assets/small/", "/assets/food/")
+        : "/assets/logo.webp";
   },
   true,
 );

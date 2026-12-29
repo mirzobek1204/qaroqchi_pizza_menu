@@ -1,3 +1,35 @@
+# Qaroqchi Pizza V3.0
+
+The existing Express application serves the Uzbek storefront, admin panel and API. PostgreSQL is the release database. The Java Android app bundles the customer frontend and connects to the API. Checkout accepts cash only.
+
+## Isolated Windows preview
+
+Use Node 24 or later. Run from the directory containing this README. Supply `LOCAL_ADMIN_LOGIN` and `LOCAL_ADMIN_PASSWORD` privately via the environment or ignored `.env`. Keep the local data directory private.
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd run preview:local
+```
+
+Open [the menu](http://127.0.0.1:3240/) or [admin](http://127.0.0.1:3240/admin). This command uses SQLite under `data/local-v30` with a local session secret and mock SMS. It clears PostgreSQL, Telegram and live SMS settings. Do not substitute a normal service launch for isolated testing.
+
+## Using V3
+
+- Customers can open the cart, choose or type a promotion, select pickup or a saved delivery address, review the payable total and confirm once. The receipt opens automatically. History offers reorder with a fresh availability and price check.
+- In **Promokodlar**, create a draft, preview it and check its eligibility, dates and limits. Publication and customer announcements have independent switches. A private code requires exact entry. Campaign dates use Asia/Tashkent. One code applies per order.
+- In **Moliya va jadval**, configure variant costs, manual expenses, the weekly and special calendar, bonus policy and adjustments. Loyalty needs explicit configuration. Menu products can be configured as sets using existing variants. Admin sound may require a user gesture.
+- Check `.env.example` for environment names. The demo Maps key is development-only. Restrict the public browser key by allowed origins and APIs. Manual address entry remains available.
+- `npm.cmd test` runs isolated regression tests. `npm.cmd run e2e:v30` and `npm.cmd run e2e:promo` use browser fixtures. See [verification](TEST_REPORT.md) and [benchmarks](PERFORMANCE_REPORT.md).
+
+Read [handoff and migration instructions](HANDOFF.md), [security limits](SECURITY_REPORT.md), [changes](CHANGELOG.md) and [release blockers](TODO.md) before any release. The local APK is unsigned and unsuitable for installation.
+
+---
+
+## V2 archive
+
+Historical notes follow. The V3 instructions above supersede the previous launch, deployment and test guidance.
+
 # Qaroqchi Pizza V2.8
 
 Node 24 bilan `npm ci`, `npm run build`, `npm run preview:local`. Yangi testlar uchun `npm run e2e:v28` va `node test/performance.js`. [Reliz holati va Android 1.0.1](HANDOFF.md).

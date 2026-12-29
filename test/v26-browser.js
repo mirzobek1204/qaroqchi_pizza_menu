@@ -19,6 +19,11 @@ async function main() {
     await ctx.route(/^https:/, (r) => r.abort());
     const errors = [];
     ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
+    await ctx.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
     const shop = await ctx.newPage();
     await shop.goto(app.url);
     await shop.click('[data-act="browse"]');
@@ -29,7 +34,7 @@ async function main() {
     const cache = await shop.evaluate(async () => {
       const keys = await caches.keys();
       const assets = await (
-        await caches.open(keys.find((k) => k.startsWith("qaroqchi-static-v28")))
+        await caches.open(keys.find((k) => k.startsWith("qaroqchi-static-v30")))
       ).keys();
       return assets.map((x) => new URL(x.url).pathname);
     });
@@ -52,15 +57,13 @@ async function main() {
     await shop.click("#cats button");
     await shop.click('[data-act="add:1"]');
     await shop.click("#mobile .cart");
-    await shop.focus(".grip");
-    await shop.keyboard.press("ArrowUp");
-    await shop.waitForSelector("dialog[data-tall]");
-    await shop.keyboard.press("ArrowDown");
-    await shop.waitForSelector("dialog:not([data-tall])");
+    await shop.focus("#checkout .sticky button");
+    await shop.keyboard.press("Enter");
+    await shop.waitForSelector(".step-2");
     await shop.click('[data-act="map-location"]');
     await shop.fill("[name=address]", "Sinov manzil, 23");
     await shop.click('[data-act="confirm-location"]');
-    await shop.click(".recipient summary");
+
     await shop.fill("[name=name]", "Sinov");
     await shop.fill("[name=phone]", "+998900000000");
     const a = await ctx.newPage();
@@ -94,12 +97,16 @@ async function main() {
     await a.uncheck("[name=open]");
     await a.click("#settings [type=submit]");
     await shop.waitForSelector("#checkout .sticky button:disabled");
-    await shop.waitForSelector("footer .availability-dot.closed");
+    await shop.waitForSelector("footer .availability-dot.closed", {
+      state: "attached",
+    });
+    await shop.waitForSelector("#checkout .sticky .red");
     assert.equal(await shop.innerText(".route span"), "Sinov manzil, 23");
     await a.waitForSelector("#business-status .cancelled");
     await a.check("[name=open]");
     await a.click("#settings [type=submit]");
     await shop.waitForSelector("#checkout .sticky button:enabled");
+    await shop.click("#checkout .sticky button");
     await shop.click("#checkout .sticky button");
     await shop.waitForSelector(".ticket .new");
     await shop.screenshot({ path: "qa/v26/active-order.png" });

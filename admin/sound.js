@@ -169,6 +169,7 @@ function alerts(render) {
       const last = read("alerts", {}),
         now = Date.now();
       const fresh = pending.some((id) => !last.ids?.includes(id));
+      if (!test && !fresh) return;
       const due = Math.max(
         last.end || 0,
         test || fresh ? 0 : (last.time || 0) + interval,
@@ -181,9 +182,15 @@ function alerts(render) {
       const end = now + play();
       save(
         "alerts",
-        test ? { ...last, end } : { ids: [...pending], time: now, end },
+        test
+          ? { ...last, end }
+          : {
+              ids: [...new Set([...(last.ids || []), ...pending])].slice(-500),
+              time: now,
+              end,
+            },
       );
-      schedule(test ? end - now : interval);
+      if (test) schedule(end - now);
     };
     try {
       if (navigator.locks)

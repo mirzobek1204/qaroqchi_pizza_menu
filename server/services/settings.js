@@ -50,6 +50,53 @@ function schedule(r, now) {
     r.nextOpening = start > candidate ? start : start + 86400000;
   } else if (candidate > now) r.nextOpening = candidate;
 }
+function calendarStatus(r, c, now) {
+  if (!c || c.override === "off") return;
+  const message = c.message || "Restoran hozir yopiq";
+  if (
+    (!r.delivery && !r.pickup) ||
+    c.override === "closed" ||
+    (!r.open && c.override !== "open")
+  ) {
+    r.reason = message;
+    r.nextOpening = null;
+    return;
+  }
+  const at = Math.max(now, r.pause || 0);
+  if (c.override === "open") {
+    r.reason = at > now ? message : "";
+    r.nextOpening = at > now ? at : null;
+    return;
+  }
+  const shift = (t) => {
+    const { day, weekday } = local(t);
+    return c.special.find((x) => x.day === day) || c.week[weekday];
+  };
+  const day = 86400000;
+  const midnight = Date.parse(local(at).day + "T00:00+05:00");
+  r.nextOpening = null;
+  r.reason = message;
+  r.automatic = true;
+  r.start = r.end = "";
+  for (let i = -1; i <= 108; i++) {
+    const date = midnight + i * day,
+      h = shift(date);
+    if (!h || h.closed) continue;
+    const start = Date.parse(local(date).day + "T" + h.start + "+05:00");
+    let end = Date.parse(local(date).day + "T" + h.end + "+05:00");
+    if (end <= start) end += day;
+    if (c.special.some((x) => x.day === local(date + day).day))
+      end = Math.min(end, date + day);
+    if (end <= at) continue;
+    r.start = h.start;
+    r.end = h.end;
+    if (start <= at && at === now) {
+      r.reason = "";
+      r.closesAt = end;
+    } else r.nextOpening = Math.max(at, start);
+    return;
+  }
+}
 async function until(period, now = Date.now()) {
   if (period === "manual") return null;
   if (period === "today" || period === "tomorrow") {
@@ -114,6 +161,7 @@ async function current(now = Date.now(), rows) {
     }
   }
   schedule(r, now);
+  calendarStatus(r, JSON.parse(s.calendar || "null"), now);
   r.minutes = r.prep + (r.busy > now ? r.extra : 0);
   r.demo = process.env.DEMO === "1";
   return r;
@@ -207,4 +255,14 @@ async function write(r) {
     )
     .run(JSON.stringify(cfg));
 }
-module.exports = { current, save, write, local, until, int, str, check };
+module.exports = {
+  calendarStatus,
+  current,
+  save,
+  write,
+  local,
+  until,
+  int,
+  str,
+  check,
+};

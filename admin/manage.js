@@ -170,9 +170,10 @@ async function loadAndroid() {
       e.target.disabled = false;
     }
   };
-  const { items, stats } = await api("admin/android");
+  const { items, stats, audit } = await api("admin/android");
   if (!list.isConnected) return;
   list.innerHTML =
+    `<details><summary>Relizlar tarixi · ${audit.length}</summary>${audit.map((a) => `<p>${esc(localStamp(a.at))} · #${a.subject} · ${esc(a.action)}</p>`).join("")}</details>` +
     "<h3>Versiya tekshiruvlari</h3>" +
     stats
       .map(
@@ -193,12 +194,20 @@ async function loadAndroid() {
           '<article class="box stack"><b>' +
           esc(r.title) +
           " · " +
-          (r.active ? "Faol" : "Nofaol") +
+          (r.active ? "Faol" : "Qoralama / nofaol") +
           "</b><small>" +
           esc(localStamp(r.created_at)) +
           (r.code ? " · Build " + r.code + " · " + r.size + " B" : "") +
           "</small><p>" +
           esc(r.text) +
+          (r.code
+            ? '</p><p style="overflow-wrap:anywhere">' +
+              esc(r.url) +
+              "<br>SHA-256 · " +
+              esc(r.sha256) +
+              "<br>" +
+              (r.mandatory ? "Majburiy" : "Ixtiyoriy")
+            : "") +
           '</p><button data-id="' +
           r.id +
           '">' +

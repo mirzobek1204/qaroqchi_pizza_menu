@@ -92,17 +92,17 @@ async function orders(owner, options = {}) {
   const paging = options.page ? " LIMIT 21 OFFSET ?" : "";
   if (paging) args.push((int(options.page, 1, 1000000) - 1) * 20);
   const children = pg
-    ? `, (SELECT json_agg(json_build_object('product_id',i.product_id,'product_name',product_name,'size_label',size_label,'unit_price',unit_price,'qty',qty,'line_total',line_total) ORDER BY i.id) FROM order_items i WHERE i.order_id=o.id) AS items,
+    ? `, (SELECT json_agg(json_build_object('product_id',i.product_id,'variant',i.variant,'components',i.components,'product_name',product_name,'size_label',size_label,'unit_price',unit_price,'qty',qty,'line_total',line_total) ORDER BY i.id) FROM order_items i WHERE i.order_id=o.id) AS items,
  (SELECT json_build_object('rating',rating,'comment',comment,'created_at',r.created_at) FROM order_reviews r WHERE r.order_id=o.id) AS review`
     : "";
   const selected = options.analytics
-    ? "id,created_at,updated_at,mode,status,ready,total,customer_id"
+    ? "id,created_at,updated_at,mode,status,ready,total,customer_id,bonus_used"
     : "";
   const rows = await db
     .prepare(
       "SELECT " +
         (selected ||
-          "id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code") +
+          "id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code,bonus_used,refunded") +
         children +
         " FROM orders o" +
         query +
@@ -123,7 +123,7 @@ async function orders(owner, options = {}) {
   if (!pg) {
     const items = await db
       .prepare(
-        "SELECT order_id,product_id,product_name,size_label,unit_price,qty,line_total FROM order_items WHERE order_id IN (" +
+        "SELECT order_id,variant,components,product_id,product_name,size_label,unit_price,qty,line_total FROM order_items WHERE order_id IN (" +
           marks +
           ") ORDER BY id",
       )
@@ -175,8 +175,118 @@ async function orders(owner, options = {}) {
   }
   return rows;
 }
+
+function priceCart(b, products) {
+  check(Array.isArray(b.items) && b.items.length > 0 && b.items.length <= 80);
+  const seen = new Set();
+  let subtotal = 0;
+  const lines = b.items.map((x) => {
+    const p = products.find((p) => p.id === x?.id),
+      s = p?.sizes.find((s) => s.id === x.sizeId);
+    check(
+      p?.is_available && s && !seen.has(s.id),
+      "Taom yoki o‘lcham mavjud emas",
+      409,
+    );
+    seen.add(s.id);
+    const price = Math.round((s.price * (100 - p.discount_percent)) / 100);
+    check(
+      price > 0 && x.price === price,
+      "Narx o‘zgardi. Savatni tekshiring",
+      409,
+    );
+    const qty = int(x.qty, 1, 50);
+    subtotal += price * qty;
+    return [p.id, p.name, s.label, price, qty, price * qty];
+  });
+
+  check(subtotal <= 2147483647, "Savat summasi juda katta");
+  return { lines, subtotal };
+}
+function discountFor(promo, lines) {
+  let discount = 0,
+    free = false;
+  const eligible = lines.reduce(
+    (sum, [id, , , , , amount]) =>
+      sum + (promo.eligibleIds.includes(id) ? amount : 0),
+    0,
+  );
+  if (promo.type === "percent")
+    discount = Math.round((eligible * int(promo.value, 0, 100)) / 100);
+  else if (promo.type === "fixed")
+    discount = Math.min(eligible, int(promo.value, 0, 10000000));
+  else free = true;
+  if (promo.max_discount) discount = Math.min(discount, promo.max_discount);
+
+  return { discount, free };
+}
+async function quote(b, customerId) {
+  check(b && ["pickup", "delivery"].includes(b.mode));
+  const { restaurant: r, products, campaigns } = await buildMenu();
+  const { lines, subtotal } = priceCart(b, products);
+  const phone = str(b.phone || "", 24, false).replace(/[\s()-]/g, "");
+  const customerKey = customerId ? "customer:" + customerId : "phone:" + phone;
+  const usage = new Map(
+    (
+      await db
+        .prepare(
+          "SELECT pr.promo_id,COUNT(*) n FROM promo_redemptions pr JOIN orders o ON pr.order_id=o.id WHERE o.status<>'cancelled' AND (pr.customer_key=? OR o.phone=?) GROUP BY pr.promo_id",
+        )
+        .all(customerKey, phone)
+    ).map((x) => [x.promo_id, x.n]),
+  );
+  const baseline =
+    b.mode === "pickup" || (r.free && subtotal >= r.free) ? 0 : r.fee;
+  const calculate = async (code, row) => {
+    const result = await checkPromo(code, {
+      row,
+      customerKey,
+      phone,
+      usage,
+      products,
+      items: b.items,
+    });
+    if (!result.ok) return { code, message: result.message };
+    const { promo } = result;
+    const missing = promo.min_subtotal - subtotal;
+    if (missing > 0)
+      return {
+        code,
+        missing,
+        message: "Ushbu promokod uchun minimal buyurtma summasi yetarli emas.",
+      };
+    const { discount, free } = discountFor(promo, lines);
+    const fee =
+      b.mode === "pickup" || free || (r.free && subtotal - discount >= r.free)
+        ? 0
+        : r.fee;
+    const savings = discount + baseline - fee;
+    return {
+      code,
+      promo,
+      discount,
+      fee,
+      subtotal,
+      total: subtotal - discount + fee,
+      savings,
+      ...(savings <= 0
+        ? { message: "Bu savatda qo‘shimcha chegirma yo‘q" }
+        : {}),
+    };
+  };
+  const options = await Promise.all(campaigns.map((c) => calculate(c.code, c)));
+  const code = b.code ? str(b.code, 24).toUpperCase() : "";
+  const selected = code
+    ? options.find((c) => c.code === code) || (await calculate(code))
+    : null;
+  return {
+    options: options.sort((a, b) => (b.savings || 0) - (a.savings || 0)),
+    selected,
+  };
+}
 async function create(owner, b, reqCustomerId = null) {
   return await tx(async () => {
+    check(b && typeof b === "object" && !Array.isArray(b));
     check(/^[a-zA-Z0-9-]{20,80}$/.test(str(b.key, 80)));
     const digest = hash(
       JSON.stringify(b, (_key, value) =>
@@ -222,28 +332,7 @@ async function create(owner, b, reqCustomerId = null) {
       landmark = delivery ? str(b.landmark || "", 160, false) : "";
     check(!delivery || address.length >= 4, "To‘liq manzilni kiriting");
     const comment = str(b.comment || "", 500, false);
-    check(Array.isArray(b.items) && b.items.length > 0 && b.items.length <= 80);
-    const seen = new Set();
-    let subtotal = 0;
-    const lines = b.items.map((x) => {
-      const p = products.find((p) => p.id === x?.id),
-        s = p?.sizes.find((s) => s.id === x.sizeId);
-      check(
-        p?.is_available && s && !seen.has(s.id),
-        "Taom yoki o‘lcham mavjud emas",
-        409,
-      );
-      seen.add(s.id);
-      const price = Math.round((s.price * (100 - p.discount_percent)) / 100);
-      check(
-        price > 0 && x.price === price,
-        "Narx o‘zgardi. Savatni tekshiring",
-        409,
-      );
-      const qty = int(x.qty, 1, 50);
-      subtotal += price * qty;
-      return [p.id, p.name, s.label, price, qty, price * qty];
-    });
+    const { lines, subtotal } = priceCart(b, products);
     const customerKey = reqCustomerId
       ? "customer:" + reqCustomerId
       : "phone:" + phone;
@@ -262,17 +351,7 @@ async function create(owner, b, reqCustomerId = null) {
         subtotal >= promo.min_subtotal,
         "Promokod uchun summa yetarli emas",
       );
-      const eligible = lines.reduce(
-        (sum, [id, , , , , amount]) =>
-          sum + (promo.eligibleIds.includes(id) ? amount : 0),
-        0,
-      );
-      if (promo.type === "percent")
-        discount = Math.round((eligible * int(promo.value, 0, 100)) / 100);
-      else if (promo.type === "fixed")
-        discount = Math.min(eligible, int(promo.value, 0, 10000000));
-      else free = true;
-      if (promo.max_discount) discount = Math.min(discount, promo.max_discount);
+      ({ discount, free } = discountFor(promo, lines));
       code = promo.code;
       const updated = await db
         .prepare(
@@ -290,7 +369,14 @@ async function create(owner, b, reqCustomerId = null) {
       "Minimal buyurtma " + r.minimum + " so‘m",
       409,
     );
-    const total = subtotal - discount + fee;
+    const biz = require("./business");
+    const used = b.bonus ?? 0;
+    const { reward, days } = await biz.reserve(
+      reqCustomerId,
+      used,
+      subtotal - discount,
+    );
+    const total = subtotal - discount - used + fee;
     check(total === b.total, "Summa o‘zgardi. Qayta tekshiring", 409);
     const now = nowIso(),
       day = local(Date.parse(now)).day,
@@ -337,13 +423,40 @@ async function create(owner, b, reqCustomerId = null) {
           reqCustomerId,
         )
     ).id;
-    const placeholders = lines.map(() => "(?,?,?,?,?,?,?)").join(",");
+    if (used || reward)
+      await db
+        .prepare(
+          "UPDATE orders SET bonus_used=?,reward=?,reward_days=? WHERE id=?",
+        )
+        .run(used, reward, days, id);
+    await biz.post(reqCustomerId, id, "redeem", -used);
+    const variants = b.items.map((x) => x.sizeId);
+    const costs = new Map(
+      (
+        await db
+          .prepare(
+            "SELECT id,unit_cost FROM product_sizes WHERE id IN (" +
+              variants.map(() => "?").join(",") +
+              ")",
+          )
+          .all(...variants)
+      ).map((x) => [x.id, x.unit_cost]),
+    );
+    const placeholders = lines.map(() => "(?,?,?,?,?,?,?,?,?,?)").join(",");
     await db
       .prepare(
-        "INSERT INTO order_items(order_id,product_id,product_name,size_label,unit_price,qty,line_total) VALUES " +
+        "INSERT INTO order_items(order_id,variant,cost,components,product_id,product_name,size_label,unit_price,qty,line_total) VALUES " +
           placeholders,
       )
-      .run(...lines.flatMap((line) => [id, ...line]));
+      .run(
+        ...lines.flatMap((line, i) => [
+          id,
+          variants[i],
+          costs.get(variants[i]) ?? null,
+          products.find((p) => p.id === line[0]).components || null,
+          ...line,
+        ]),
+      );
     if (code)
       await db
         .prepare(
@@ -380,6 +493,7 @@ async function create(owner, b, reqCustomerId = null) {
         total,
         subtotal,
         discount,
+        bonus_used: used,
         delivery_fee: fee,
         customer_name: name,
         phone,
@@ -392,14 +506,13 @@ async function create(owner, b, reqCustomerId = null) {
         comment,
         payment_method: "naqd",
         items: lines.map(
-          ([
-            product_id,
-            product_name,
-            size_label,
-            unit_price,
-            qty,
-            line_total,
-          ]) => ({
+          (
+            [product_id, product_name, size_label, unit_price, qty, line_total],
+            i,
+          ) => ({
+            variant: b.items[i].sizeId,
+            components:
+              products.find((p) => p.id === product_id).components || null,
             product_id,
             product_name,
             size_label,
@@ -427,13 +540,16 @@ async function transition(id, { status, reason }, owner, adminId) {
       "done",
     ];
     const before = o.ready && o.status === "preparing" ? "ready" : o.status;
-    const cancel = status === "cancelled";
+    const refund =
+      status === "refund" && before === "done" && !owner && !!adminId;
+    const cancel = status === "cancelled" || refund;
     check(
-      path.includes(before) &&
-        before !== "done" &&
-        (cancel
-          ? !owner || before === "new"
-          : !owner && status && path[path.indexOf(before) + 1] === status),
+      refund ||
+        (path.includes(before) &&
+          before !== "done" &&
+          (cancel
+            ? !owner || before === "new"
+            : !owner && status && path[path.indexOf(before) + 1] === status)),
       "Holat o‘zgargan. Qayta tekshiring",
       409,
     );
@@ -442,12 +558,21 @@ async function transition(id, { status, reason }, owner, adminId) {
         "UPDATE orders SET status=?,ready=?,cancel_reason=?,updated_at=? WHERE id=?",
       )
       .run(
-        status === "ready" ? "preparing" : status,
+        refund ? "cancelled" : status === "ready" ? "preparing" : status,
         Number(status === "ready"),
         cancel ? (owner ? "Mijoz bekor qildi" : str(reason, 200)) : null,
         nowIso(),
         id,
       );
+    if (refund)
+      await db.prepare("UPDATE orders SET refunded=1 WHERE id=?").run(id);
+    await require("./business").settle(o, status);
+    if (cancel && o.promo_code)
+      await db
+        .prepare(
+          "UPDATE promo_codes SET used_count=CASE WHEN used_count>0 THEN used_count-1 ELSE 0 END WHERE id=(SELECT promo_id FROM promo_redemptions WHERE order_id=?)",
+        )
+        .run(id);
     await record("order." + status, id, adminId);
     return o.customer_id ? "customer:" + o.customer_id : o.owner;
   });
@@ -475,4 +600,4 @@ async function review(id, owner, body) {
     409,
   );
 }
-module.exports = { orders, create, transition, review };
+module.exports = { quote, orders, create, transition, review };

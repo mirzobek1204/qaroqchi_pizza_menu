@@ -92,7 +92,7 @@ function charts() {
     el.scrollTop = top;
   }
   $("#results").textContent =
-    `${d.span.from} — ${d.span.to}  ·  ${d.placed} buyurtma  ·  ${d.sales} yakunlangan  ·  ${money(d.revenue)}  ·  Chegirma ${money(d.discount)}`;
+    `${d.span.from} — ${d.span.to}  ·  ${d.placed} buyurtma  ·  ${d.sales} yakunlangan  ·  ${money(d.revenue)}  ·  Chegirma ${money(d.discount)} · Bonus ${money(d.bonus)}`;
 }
 function reporting() {
   return `<section class="box stack"><div class="between"><h2>Tahlil</h2>${page === "reports" ? '<a hidden id="excel" class="btn primary" download>' + icon("download", 17) + " Excel · 11 varaq</a>" : ""}</div>
@@ -305,7 +305,7 @@ function handleError(e) {
 }
 function soundForm() {
   const { volume, mute, enabled, tone } = audio.state();
-  return `<div class="stack"><h3>Bildirishnomalar</h3><small>Yangi buyurtma qabul qilinguncha har 3 soniyada signal beriladi. Brauzerni ochiq saqlang.</small>${select("tone", "Signal", Object.entries(tones), tone)}<label>Ovoz balandligi <output>${volume}%</output><input type="range" name="volume" value="${volume}" min="0" max="100"></label><div class="row">${btn(enabled && !mute ? "mute" : "enable", !enabled || mute ? "Ovozni yoqish" : "Ovozni o‘chirish", "light")}${btn("test", "Ovozni sinash", "primary")}</div></div>`;
+  return `<div class="stack"><h3>Bildirishnomalar</h3><small>Har bir yangi buyurtma uchun bir marta signal beriladi. Brauzerni ochiq saqlang.</small>${select("tone", "Signal", Object.entries(tones), tone)}<label>Ovoz balandligi <output>${volume}%</output><input type="range" name="volume" value="${volume}" min="0" max="100"></label><div class="row">${btn(enabled && !mute ? "mute" : "enable", !enabled || mute ? "Ovozni yoqish" : "Ovozni o‘chirish", "light")}${btn("test", "Ovozni sinash", "primary")}</div></div>`;
 }
 function orderActions(o) {
   return `<div id="order-actions">${Object.entries(

@@ -100,7 +100,9 @@ async function verify() {
     await shot("homepage");
     await act("add:1");
     await act("cart");
+    await pay();
     assert.equal(await p.inputValue("[name=name]"), "Aziza Sinov");
+    await act("step-back");
     await p.locator(".sides button").first().click();
     assert.equal(await p.locator(".line").count(), 2);
     await act("qty:0:1");
@@ -111,6 +113,7 @@ async function verify() {
       document.querySelector("dialog").scrollTop = 0;
     });
     await shot("cart");
+    await pay();
     await p.evaluate(() =>
       document
         .querySelector("#checkout")
@@ -221,6 +224,8 @@ async function verify() {
       (r) => r.method() === "POST" && r.url() === app.url + "/api/orders",
     );
     await act("confirm-location");
+    await p.waitForSelector(".step-3");
+    await pay();
     const order = (await posted).postDataJSON();
     assert.equal(order.lat, 41.691234567);
     assert.equal(order.lng, 60.740123456);
@@ -244,8 +249,11 @@ async function verify() {
       null,
     );
     await p.reload();
+    await p.waitForSelector(".details-sheet .ticket");
+    await act("close");
     await act("add:1");
     await act("cart");
+    await pay();
     assert.match(await p.innerText(".route"), /41.691235/);
     await act("map-location");
     await act("gps-location");
@@ -254,9 +262,11 @@ async function verify() {
     assert.ok((await p.evaluate(() => clears.length)) > stopped);
     assert.equal(await p.locator("#checkout").count(), 1);
     await p.evaluate(() => qpBack());
+    await p.evaluate(() => qpBack());
     await p.waitForSelector("dialog", { state: "hidden" });
     await p.reload();
     await act("cart");
+    await pay();
     await act("map-location");
     await p.fill("#place-search", "41.6915,60.7426");
     await p.click(".landmark summary");
@@ -272,14 +282,17 @@ async function verify() {
     await p.fill("[name=phone]", "910000002");
     await context.setOffline(true);
     await pay();
-    assert.equal(await p.locator(".line").count(), 1);
+    assert.equal(await p.locator(".recipient").count(), 1);
     await context.setOffline(false);
     await pay();
-    await p.waitForSelector('[data-act="ticket:2"]');
+    await pay();
+    await p.waitForSelector(".ticket .new");
     await act("close");
     await act("add:1");
     await act("cart");
+    await pay();
     assert.equal(await p.inputValue("[name=name]"), "Aziza Sinov");
+    await act("step-back");
     await act("close");
     await act("profile");
     await act("contact");
@@ -288,7 +301,9 @@ async function verify() {
     await p.click("#welcome .sun");
     await p.reload();
     await act("cart");
+    await pay();
     assert.equal(await p.inputValue("[name=name]"), "Aziza Yangi");
+    await act("step-back");
     await act("close");
     await act("profile");
     await act("contact");
@@ -296,6 +311,7 @@ async function verify() {
     await p.click(".qp-ask .primary");
     await p.reload();
     await act("cart");
+    await pay();
     assert.equal(await p.inputValue("[name=name]"), "");
     assert.equal(await p.locator(".saved-list").count(), 0);
     assert.deepEqual(errors, []);

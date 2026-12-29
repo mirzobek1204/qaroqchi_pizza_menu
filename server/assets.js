@@ -69,8 +69,15 @@ async function build() {
       .png()
       .toFile(dest + "icon-" + size + ".png");
   }
-  for (const p of require("./menu.json"))
-    await sharp("public" + p.imagePath).metadata();
+  fs.mkdirSync(dest + "small", { recursive: true });
+  const inputs = new Set(require("./menu.json").map((p) => p.imagePath));
+  for (const image of inputs) {
+    if (!/^\/assets\/food\/[0-9]+\.webp$/.test(image)) continue;
+    await sharp("public" + image)
+      .resize(340, 340, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 77 })
+      .toFile("public" + image.replace("/food/", "/small/"));
+  }
   await sharp(dest + "banner.webp").metadata();
   console.log("34 ta tasvir, banner, shrift, logotip va belgilar tayyor");
 }

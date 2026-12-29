@@ -8,7 +8,9 @@ const router = express.Router();
 router.get("/", async (req, res, next) => {
   try {
     res.set("Cache-Control", "no-cache"); // stop-list o'zgarishi darrov ko'rinsin
-    res.json(await buildMenu());
+    const data = await buildMenu();
+    req.app.locals.rememberMenu?.(data);
+    res.json(data);
   } catch (err) {
     next(err);
   }

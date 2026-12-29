@@ -1,3 +1,24 @@
+# V3.0 open work
+
+| Status | Remaining work |
+| --- | --- |
+| BLOCKED | Restore access to the original Android signing key and password file through the owner's private signing environment. The local build is unsigned. |
+| BLOCKED | Supply an emulator or device for real WebView navigation, keyboard and insets, location permissions, foreground announcements, transfer interruptions, package installer and upgrade over 1.0.1. Verify sessions, cart and history after installation. |
+| BLOCKED | Google returned REQUEST_DENIED for reverse geocoding. Check API access, billing and allowed origins with the owner. Repeat pin-to-address testing on approved web and WebView origins. |
+| BLOCKED | No configured Firebase project or authorized sender was found. Background FCM requires project configuration, a trusted sender, token lifecycle and notification consent. |
+| NOT TESTED | Production and carrier SMS, push delivery, GitHub release download and real campaign publication were intentionally excluded. No production or publication permission was granted. |
+| NOT TESTED | Human checkout time, field INP, representative Android startup and large-dataset throughput need separate measurements. |
+| PARTIAL | Guest identity is phone-based. Review whether only verified customers may use high-value campaigns. All administrators share the current financial permission level. |
+| PARTIAL | Pricing uses the existing Beruniy delivery rules. Confirm any future geofence, bonus policy, historical costs, expense categories and refund accounting before launch. |
+
+The preview, test commands, schema procedure and release gates are in [HANDOFF.md](HANDOFF.md).
+
+---
+
+## V2 archive
+
+Historical notes follow. The V3 instructions above supersede the previous launch, deployment and test guidance.
+
 # Qaroqchi Pizza V2.7
 
 Qolgan ishlar — haqiqiy qurilmada APK, GPS, bildirishnoma va ovoz sinovi, Google Maps sozlamalari, ruxsatdan keyin production migratsiyasi, deploy va admin kirishini tekshirish. [V2.7 qo‘llanmasi va sinovlar](V27.md)

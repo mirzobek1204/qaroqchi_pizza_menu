@@ -1048,3 +1048,75 @@ dialog input[type="range"] {
   max-width: 720px;
   margin: auto;
 }
+
+dialog:has(#promo) {
+  width: min(720px, 96vw);
+}
+#promo .row,
+.promo-row .row {
+  flex-wrap: wrap;
+}
+#promo .row label {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+#promo select[multiple] {
+  height: auto;
+  padding: 8px;
+}
+#campaign-preview {
+  background: #311718;
+  color: white;
+  padding: 20px;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+}
+#campaign-preview img {
+  float: right;
+  width: 30%;
+  max-height: 125px;
+  object-fit: contain;
+}
+#campaign-preview strong {
+  font-size: 1.65rem;
+  color: #ffcf22;
+}
+.promo-row {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+#business details summary,
+#product details summary {
+  cursor: pointer;
+  padding-block: 12px;
+  font-weight: 800;
+}
+#business meter {
+  width: 100%;
+  height: 16px;
+  accent-color: #a82917;
+}
+#business .row {
+  flex-wrap: wrap;
+}
+.shift {
+  border-top: 1px solid #eee;
+  padding-block: 10px;
+}
+.shift > * {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.parts {
+  display: grid;
+  gap: 8px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.parts label {
+  display: grid;
+  grid-template-columns: 1fr 80px;
+  align-items: center;
+}

@@ -1,3 +1,54 @@
+# V3.0 handoff · 2026-12-29
+
+## Completion checkpoint · 2026-12-29
+
+- **PASS** Local checkout, cash orders, tracking, campaign lifecycle, both quota races, admin reports and access checks. SQLite 37/37, loopback PostgreSQL 37/37, Chrome 12/12 SQLite and 2/2 PostgreSQL. Build, lint, relay and restart passed. The disposable PostgreSQL cluster in qa/pg30 was stopped. The isolated SQLite preview remains at http://127.0.0.1:3240/ and http://127.0.0.1:3240/admin.
+- **PARTIAL** Android update logic passed 9/9 offline JVM cases. The unsigned file passed AAPT, alignment, SHA-256 and 89 asset checks. Google Maps tiles and Places worked. Reverse geocoding returned REQUEST_DENIED.
+- **BLOCKED** No original signing files, Android device or emulator, or Firebase configuration. Prior releases share a certificate. Signing compatibility of the new APK cannot be established until it is signed with the same key.
+- **NOT TESTED** Device installation, Android foreground and background notifications, real SMS, remote APK download, human checkout time and field INP.
+- **Inspection file** Qaroqchi-Pizza-v1.0.2-UNSIGNED.apk in the project root, com.qaroqchipizza.app, 1.0.2 (3), 2,289,282 bytes, SHA-256 177d329b8f7ec66ac7f01492b0467a6717f06339458595be1076c340282b1e86. Never publish this file. See [release instructions](RELEASE_NOTES.md).
+- **Resume** Preserve the open merge and new files. No unresolved paths remain. Review the working tree together with the index. Continue with the signing environment and device QA when available. No remote changes were made.
+
+**Local only.** The preview is [here](http://127.0.0.1:3240/) with [admin](http://127.0.0.1:3240/admin). Restart with `npm run preview:local`. Use the existing private local login settings. The preview has 32 visible products and no published campaign at verification. Fixture orders, promo codes, OTP and admin accounts live in separate test databases.
+
+## Repository state
+
+Work from `qaroqchi-pizza` inside the workspace. The original local branch had a pending merge of `2871291` into `1b216bc`. Nine conflict paths were resolved. The merge remains uncommitted and contains changes from both earlier branches. Review staged, unstaged and untracked files together. Include the new migration, Java helper, business modules, documentation and tests in any future authorized commit. Keep `qa`, `data`, private settings, uploads, signing material and binaries out of Git.
+
+## Promo diagnosis and workflow
+
+The existing model already supported codes, customer limits and scopes. The previous quota queries and counter treated cancelled redemptions as consumed. Public listing and announcement intent shared a flag. The old lookup did not have the cart context for a complete eligibility quote. Visibility and stale admin refreshes also made valid changes hard to see. The original merge broke client startup.
+
+- The same `promo_codes` and `promo_redemptions` now serve admin, menu, quotes, receipts and reporting. A code identifier stays fixed on edit so old orders keep their meaning. Duplicate creates a separate paused code. Edit dates to extend, pause to stop and archive to retire. Check the preview, schedule and remaining quota before enabling anything.
+- `public_announcement` controls discovery for compatibility. `announce` controls the message. SSE invalidates the menu and the client rechecks time boundaries. Dismissal is local to a device and revision. Foreground Android uses the bundled storefront. Background push is blocked.
+- `POST /api/promo/quote` uses catalog prices, scope, dates, quotas and delivery cost. Product and category filters intersect. The minimum is based on the cart subtotal. Discounts apply to eligible items. Ranking uses net savings including changes to delivery fees. The selected code stays under customer control. No stacking is enabled.
+- A quote reserves nothing. Final order creation rechecks conditions and writes the reservation, order, line snapshots and bonus debit in one transaction. Cancellation and full refund release the quota once and retain history. Lifetime campaign cards and date-filtered finance breakdowns use real order records. Guest eligibility uses normalized contact phone. See [security](SECURITY_REPORT.md).
+
+## Business settings
+
+- Configure the restaurant fee and free-delivery threshold for Beruniy. The text assumes the delivery area served by this restaurant. There is no boundary polygon check. The schedule can use existing settings, automatic weekdays with special dates, forced open or forced closed. Dates and sales boundaries use Asia/Tashkent.
+- Configure sets as products containing non-bundle variants and quantities. The original amount comes from the components. Set the sale price and availability period. Missing, hidden or unavailable parts restrict orders. Historical variants and component descriptions support reorder review. Older records use the available size label when possible.
+- Loyalty defaults off. An authenticated customer can opt to spend up to the configured percentage and balance. One bonus offsets one UZS. Cashback uses eligible food spend after discounts and bonus use, excluding delivery. Rules are captured at placement. Completion posts the grant once. Zero days means no expiry. Credits are spent oldest first. Reversing already spent rewards offsets future earnings. Manual adjustments need a reason.
+- Set integer UZS costs on each selling variant including sets. Costs are captured at placement. Missing costs make profit an estimate. Record packaging, delivery and overhead separately without duplicating costs included in the variant. Revenue counts completed orders at the recorded final amount. Gross subtracts recorded product cost. Net subtracts recorded expenses once. Refunds are full administrative reversals with a reason, with retained product costs and no money transfer. Reports reflect current order status and use the status update timestamp for finance periods. A later refund can change a prior period. Keep accounting exports if closed-period reporting is required.
+- Enable notification audio with a gesture and use the test button. The unread indicator and SSE continue independently of audio. WebView and browser background delivery depend on platform policy.
+
+## Authorized release procedure
+
+These are future operator instructions. No live steps were executed.
+
+1. Review and finish the local merge after approval. Run `npm ci` with build dependencies, `npm run build`, `npm run lint` and the [test matrix](TEST_REPORT.md). Rehearse on an isolated copy. Check the business rules and Android endpoints before live use.
+2. Configure production mode, HTTPS origin, PostgreSQL TLS connection and schema, private session secret, admin access, persistent uploads, and optional direct SSE listener through the service secret store. Inspect `.env.example`. Keep live messaging off until explicitly authorized. Use a restricted `GOOGLE_MAPS_BROWSER_KEY` and optional `GOOGLE_MAPS_MAP_ID`. Verify geocoding separately.
+3. Only after explicit production authorization, confirm the intended existing database and schema using `npm run db:check`. Pause writes, take a provider snapshot and `npm run db:backup`, preserve uploads, and verify a restore into a separate empty `qaroqchi_restore_*` schema. Keep originals safe. Stop on any mismatch.
+4. Run `npm run db:migrate` for the existing schema. Avoid import, seed or preview flags. The checksummed 004 migration adds promo metadata, bundle configuration, item costs and variants, bonus and refund fields, `bonus_ledger`, `expenses` and indexes. It reconciles historical cancelled usage, retaining redemption rows. Existing customer, order and product IDs are preserved. Inspect affected counts and migration versions 1 through 4. The release preflight rejects unexpected history.
+5. Roll out the approved server and assets together using `npm start`. Check `/healthz`, menu, admin authorization, checkout, status stream, media and active update metadata. Validate changes on staging before enabling real campaigns, loyalty or releases. On failure stop writes, retain new records for reconciliation, and restore the prior app and verified data in a controlled recovery. Do not drop columns or rerun import.
+6. Follow [Android release notes](RELEASE_NOTES.md) for signing and device checks. GitHub upload and manual activation require separate authorization.
+
+---
+
+## V2 archive
+
+Historical notes follow. The V3 instructions above supersede the previous launch, deployment and test guidance.
+
 # V2.8 · 2026-12-29
 
 V2.7 128dfa3 asosida onboarding, saqlanadigan mehmon ma’lumotlari, ixcham savat, manzillar, Leaflet, GPS, buyurtma chekini tiklash, admin navigatsiyasi va Android 1.0.1 (2) qo‘shildi. Leaflet aktivlari npm run build vaqtida yaratiladi. Skrinshotlar qa/v28/ ichida. SQLite va ajratilgan PostgreSQL 29/29, relay, restart, zaxiradan tiklash, Chrome E2E, storefront, account, v26, v27, v28, resilience, recovery, latency o‘tdi. Neon qaroqchi 001–003 nazorat summalari tekshirildi. Yangi migratsiya kerak emas.
@@ -230,3 +281,15 @@ va authentic photography ishlaridan davom etadi.
 ## V2.3 boshlang‘ich topshiruv
 
 Oldingi xarita, shrift, aksiya va SMS ishlari mahalliy holatdan davom ettirildi. Eskiz ixtiyoriy. Joriy DevSMS va sinov tartibi yuqorida.
+
+## Recovery update - 2026-12-29
+
+- PASS: Restored isolated local preview with `npm.cmd run start:local` (`server/preview.js --mock --isolated`). It uses SQLite at `data/local-v30/menu.db`, clears `DATABASE_URL`, and serves `http://127.0.0.1:3240/` plus `/admin`. `/healthz` returned HTTP 200 and `{"ok":true}` after a clean restart.
+- PASS: Targeted checkout and campaign browser flows completed after restart. `node test/fast-browser.js` passed remembered contact, delivery, pickup, coordinates and one order POST. `node test/v30-browser.js` passed checkout, tracking, promo, reorder, business, loyalty and combo assertions.
+- PASS: `npm.cmd test` completed 37/37 with zero failures. No production database or Render configuration was changed.
+- FIXED: Added `start:local` package script and changed browser transport errors to distinguish timeout from an unreachable server with Uzbek retry guidance.
+- FIXED SOURCE: Android now attempts to render the bundled storefront when its Render origin is unavailable, then offers retry. API traffic remains HTTPS to the configured Render origin. This source change was not compiled because no JDK or Android SDK tools are installed in this environment.
+- BLOCKED: The Android app source points to `https://qaroqchi-pizza-x9de.onrender.com`, not localhost. This environment resolves the host but TCP 443 is unreachable, so remote health and checkout could not be verified here. Device testing is unavailable.
+- BLOCKED: No original signing keystore or password file was found in the project, neighboring project directories, Downloads, Desktop, Documents or user environment variables. No replacement key was generated.
+- GIT: `git` executable is unavailable on PATH. Repository metadata shows branch `release/qaroqchi-pizza-v2` with `MERGE_HEAD` `28712917eb0a8fec4283407f434b1ee762f71b94` and `AUTO_MERGE` present. No reset, commit, push or destructive Git action was performed.
+- UPDATE: Android offline fallback now retries the Render origin every 15 seconds while the bundled storefront is visible. It still needs JDK/Android SDK compilation and a device or emulator check.

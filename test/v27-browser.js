@@ -17,6 +17,11 @@ async function verify() {
     await ctx.route(/^https:/, (r) => r.abort());
     const errors = [];
     ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
+    await ctx.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
     const a = await ctx.newPage();
     await a.goto(app.url + "/admin");
     await a.fill("#auth [name=username]", " " + app.credentials.username + " ");
@@ -64,7 +69,7 @@ async function verify() {
     assert.equal(await s.locator(".card").count(), 32);
     await s.click('[data-act="add:1"]');
     await s.click("#mobile .cart");
-    await s.click(".recipient summary");
+    await s.click("#checkout .sticky button");
     await s.fill("#checkout [name=phone]", "900000000");
     await s.check("#checkout [name=remember]");
     await s.click("#checkout .sticky button");
@@ -72,21 +77,25 @@ async function verify() {
     await s.click(".landmark summary");
     await s.check("[name=save_address]");
     await s.click('[data-act="confirm-location"]');
+    await s.click("#checkout .sticky button");
     await s.click('[data-act^="cancel:"]');
     await s.click(".qp-ask .primary");
     await s.waitForSelector(".ticket .cancelled");
+    await s.click(".page-back");
     await s.reload();
     await s.click('[data-act="add:1"]');
     await s.click("#mobile .cart");
+    await s.click("#checkout .sticky button");
     assert.equal(
       await s.innerText("#checkout .route span"),
       "Test ko‘chasi 23",
     );
     await s.click("#checkout .sticky button");
-    await s.waitForSelector('[data-act^="cancel:"]');
+    await s.click("#checkout .sticky button");
+    await s.waitForSelector(".ticket .new");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS authenticated admin, Android announcement, product archive/restore, simplified checkout, modal cancellation, three-tap reorder",
+      "PASS authenticated admin, Android announcement, product archive/restore, simplified checkout, modal cancellation, saved delivery and confirmation",
     );
   } finally {
     await browser?.close();

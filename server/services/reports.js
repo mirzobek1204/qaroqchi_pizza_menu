@@ -220,6 +220,7 @@ async function analytics(query) {
       placed: placed.length,
       revenue: sum(sales, (o) => o.total),
       sales: sales.length,
+      bonus: sum(sales, (o) => o.bonus_used),
       discount: sum(promo, (p) => p.amount),
       rating: reviews.length
         ? sum(reviews, (o) => o.review.rating) / reviews.length
@@ -288,6 +289,7 @@ async function excel(query) {
         ["Yakunlangan savdo", sum(sales, (o) => o.total)],
         ["Taomlar", sum(sales, (o) => o.subtotal)],
         ["Chegirmalar", sum(sales, (o) => o.discount)],
+        ["Ishlatilgan bonus", sum(sales, (o) => o.bonus_used)],
         ["Yetkazish haqi", sum(sales, (o) => o.delivery_fee)],
         [
           "Hisoblash",

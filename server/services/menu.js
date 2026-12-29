@@ -30,7 +30,7 @@ async function buildMenu() {
     "coca-cola / fanta / sprite",
     "energetik ichimliklar",
   ]);
-  const products = active
+  let products = active
     // Bu ikki yozuv ma'lumotlar bazasida saqlanadi, ammo narx tasdiqlanmaguncha
     // mijoz menyusi va buyurtma API'siga chiqarilmaydi.
     .filter((p) => !hiddenNames.has(String(p.name).trim().toLowerCase()))
@@ -53,6 +53,36 @@ async function buildMenu() {
       sizes: sizesByProduct.get(p.id) || [],
     }));
 
+  const bundles = new Map(
+    active.filter((p) => p.bundle).map((p) => [p.id, JSON.parse(p.bundle)]),
+  );
+  const variants = new Map(
+    products
+      .filter((p) => !bundles.has(p.id))
+      .flatMap((p) => p.sizes.map((s) => [s.id, { p, s }])),
+  );
+  const windows = [];
+  products = products.filter((p) => {
+    const bundle = bundles.get(p.id);
+    if (!bundle) return true;
+    const start = Date.parse(bundle.from),
+      end = Date.parse(bundle.to);
+    windows.push(start, end);
+    if (start > Date.now() || end <= Date.now()) return false;
+    let original = 0;
+    const names = [];
+    for (const x of bundle.parts) {
+      const part = variants.get(x.sizeId);
+      if (!part || !part.s.price) return false;
+      if (!part.p.is_available) p.is_available = false;
+      original += part.s.price * x.qty;
+      names.push(x.qty + " × " + part.p.name + " · " + part.s.label);
+    }
+    p.original = original;
+    p.components = names.join(", ");
+    p.ingredients = p.components;
+    return true;
+  });
   const usedCategoryIds = new Set(products.map((p) => p.category_id));
   const categories = groups
     .filter((c) => usedCategoryIds.has(c.id))
@@ -73,6 +103,7 @@ async function buildMenu() {
           Date.parse(p.starts_at || p.valid_from),
           Date.parse(p.expires_at || p.valid_until),
         ])
+        .concat(windows)
         .filter((t) => t > Date.now())
         .sort((a, b) => a - b)[0] || null,
     popular: popular.map((r) => r.id),
@@ -108,8 +139,12 @@ async function checkPromo(rawCode, context = {}) {
 
   if (!/^[A-Z0-9_-]{1,24}$/.test(code))
     return fail("Promokod noto‘g‘ri formatda");
-  const p = await db.findPromoByCode(code);
-  if (!p || promoStatus(p) === "archived")
+  const p = context.row || (await db.findPromoByCode(code));
+  if (
+    !p ||
+    promoStatus(p) === "archived" ||
+    (!p.public_announcement && promoStatus(p) !== "active")
+  )
     return fail("Bunday promokod topilmadi");
   const status = promoStatus(p);
   if (status === "paused") return fail("Promokod vaqtincha to‘xtatilgan");
@@ -118,13 +153,15 @@ async function checkPromo(rawCode, context = {}) {
   if (status === "limit") return fail("Promokod limiti tugagan");
 
   if (p.per_customer_limit && context.customerKey) {
-    const used = (
-      await db.db
-        .prepare(
-          "SELECT count(*) n FROM promo_redemptions r JOIN orders o ON r.order_id=o.id WHERE r.promo_id=? AND (r.customer_key=? OR o.phone=?)",
-        )
-        .get(p.id, context.customerKey, context.phone || "")
-    ).n;
+    const used = context.usage
+      ? context.usage.get(p.id) || 0
+      : (
+          await db.db
+            .prepare(
+              "SELECT count(*) n FROM promo_redemptions r JOIN orders o ON r.order_id=o.id WHERE o.status<>'cancelled' AND r.promo_id=? AND (r.customer_key=? OR o.phone=?)",
+            )
+            .get(p.id, context.customerKey, context.phone || "")
+        ).n;
     if (used >= p.per_customer_limit)
       return fail("Siz bu promokoddan foydalanish limitiga yetdingiz");
   }
@@ -170,6 +207,8 @@ function publicCampaigns(rows) {
     .filter((p) => promoStatus(p) === "active")
     .map((p) => ({
       ...p,
+      productIds: parseIds(p.scope_product_ids),
+      categoryIds: parseIds(p.scope_category_ids),
       status: "active",
       expires_at: p.expires_at || p.valid_until,
       max_discount: p.max_discount || 0,

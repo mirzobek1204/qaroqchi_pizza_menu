@@ -43,6 +43,11 @@ async function main() {
         ? r.continue()
         : r.abort(),
     );
+    await ctx.addInitScript(
+      () =>
+        location.protocol.startsWith("http") &&
+        sessionStorage.setItem("qp-welcome", "1"),
+    );
     const p = await ctx.newPage();
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("console", (e) => {
@@ -124,6 +129,7 @@ async function main() {
       if (!(await p.locator(".badge:not([hidden])").count()))
         await click("add:1");
       await click("cart");
+      await p.click("#checkout .sticky button");
       await click("map-location");
       await fits("address " + width);
       await click("expand-map");
@@ -133,6 +139,7 @@ async function main() {
       assert.equal(map.height, height);
       await p.keyboard.press("Escape");
       await click("location-back");
+      await click("step-back");
       await click("close");
     }
     console.log(
@@ -158,6 +165,7 @@ async function main() {
     if (!(await p.locator(".badge:not([hidden])").count()))
       await click("add:1");
     await click("cart");
+    await p.click("#checkout .sticky button");
     await click("map-location");
     for (const code of [1, 2, 3]) {
       await p.evaluate(
@@ -189,6 +197,7 @@ async function main() {
     await p.waitForTimeout(450);
     assert.match(await p.inputValue("[name=address]"), /Qo‘lda/);
     await click("confirm-location");
+    await click("step-back");
     await click("remove:0");
     await click("close");
     for (const item of menu.products[0].sizes) {
@@ -211,29 +220,14 @@ async function main() {
     await click("cart");
     await fits("cart");
     const height = async () => (await p.locator("dialog").boundingBox()).height;
-    assert.ok((await height()) > 680 && (await height()) < 740);
-    const drag = async (distance) => {
-      const { x, y, width, height } = await p.locator(".grip").boundingBox();
-      await p.mouse.move(x + width / 2, y + height / 2);
-      await p.mouse.down();
-      await p.mouse.move(x + width / 2, y + height / 2 + distance, {
-        steps: 8,
-      });
-      await p.mouse.up();
-    };
-    await drag(-150);
-    await p.waitForSelector("dialog[data-tall]");
-    assert.ok((await height()) > 700);
-    await drag(160);
-    await p.waitForSelector("dialog:not([data-tall])");
-    assert.ok((await height()) < 740);
+    assert.equal(await height(), p.viewportSize().height);
     await p.screenshot({ path: "qa/v26/cart.png" });
 
     assert.match(
       (await p.innerText("#checkout .sticky")).replace(/\D/g, ""),
       /160000/,
     );
-    await drag(120);
+    await click("close");
     await p.waitForSelector("dialog", { state: "hidden" });
     await click("orders");
     const compact = async (selector) => {

@@ -69,7 +69,9 @@ for (const file of [
 for (const file of fs
   .readdirSync("public/assets")
   .filter((f) =>
-    /^(food|leaflet|banner.webp|logo.webp|icons.svg)$|\.(woff2|txt)$/.test(f),
+    /^(food|small|leaflet|banner.webp|logo.webp|icons.svg)$|\.(woff2|txt)$/.test(
+      f,
+    ),
   ))
   fs.cpSync("public/assets/" + file, path.join(shop, "assets", file), {
     recursive: true,
@@ -122,7 +124,22 @@ run(
     .filter((f) => f.endsWith(".class"))
     .map((f) => path.join(classes, f)),
 );
-const files = unzipSync(fs.readFileSync(temp("raw.apk")));
+// Windows aapt2 may emit backslashes. AssetManager uses slash-separated paths.
+const files = Object.create(null);
+for (const [entry, bytes] of Object.entries(
+  unzipSync(fs.readFileSync(temp("raw.apk"))),
+)) {
+  const key = entry.replaceAll("\\", "/");
+  if (Object.hasOwn(files, key)) throw Error("Duplicate archive entry " + key);
+  files[key] = bytes;
+}
+for (const name of fs.readdirSync(shop, { recursive: true })) {
+  const source = path.join(shop, name);
+  if (!fs.statSync(source).isFile()) continue;
+  const key = "assets/shop/" + name.replaceAll("\\", "/");
+  if (!files[key] || !fs.readFileSync(source).equals(files[key]))
+    throw Error("APK content mismatch " + key);
+}
 files["classes.dex"] = fs.readFileSync(temp("classes.dex"));
 files["resources.arsc"] = [files["resources.arsc"], { level: 0 }];
 fs.writeFileSync(temp("classes.apk"), zipSync(files));
@@ -132,12 +149,17 @@ const badging = run(sdk("aapt.exe"), "dump", "badging", aligned).split("\n")[0];
 console.log(badging);
 if (
   !badging.includes(
-    "name='com.qaroqchipizza.app' versionCode='2' versionName='1.0.1'",
+    "name='com.qaroqchipizza.app' versionCode='3' versionName='1.0.2'",
   )
 )
   throw Error("Invalid package");
 if (inspect) {
-  console.log("UNSIGNED inspection only", aligned);
+  console.log(
+    "UNSIGNED inspection only",
+    aligned,
+    fs.statSync(aligned).size,
+    createHash("sha256").update(fs.readFileSync(aligned)).digest("hex"),
+  );
   process.exit(0);
 }
 const signed = temp("signed.apk");
@@ -164,7 +186,7 @@ if (
   !check.includes("Verified using v2 scheme (APK Signature Scheme v2): true")
 )
   throw Error("V1.0.0 signing certificate required");
-const dest = "Qaroqchi-Pizza-v1.0.1.apk";
+const dest = "Qaroqchi-Pizza-v1.0.2.apk";
 fs.copyFileSync(signed, dest, fs.constants.COPYFILE_EXCL);
 console.log(
   dest,

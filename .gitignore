@@ -71,3 +71,6 @@ orders*.json
 
 public/assets/leaflet/
 *Recovery*.txt
+# npm run build outputs
+public/assets/leaflet.*
+public/assets/small/

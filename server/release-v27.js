@@ -1,5 +1,5 @@
 "use strict";
-const { ready, migrate } = require("./pg-migrate");
+const { ready } = require("./pg-migrate");
 
 // One release, one existing service. Never provision an empty database at startup.
 async function prepare(db, env = process.env) {
@@ -13,15 +13,7 @@ async function prepare(db, env = process.env) {
     "SELECT version FROM qaroqchi.schema_migrations ORDER BY version",
   );
   const versions = rows.map((r) => r.version).join(",");
-  if (versions === "1,2") {
-    const { dump } = require("./pg-tools");
-    await dump(db);
-    console.log("V2.7 preflight: private temporary snapshot verified");
-    // Both previous checksums are validated under the schema writer lock.
-    // No seed data, SQL from requests or later migration versions are accepted.
-    const result = await migrate(db, null, "render-v27");
-    console.log("V2.7 schema", result);
-  } else if (versions !== "1,2,3") {
+  if (versions !== "1,2,3,4") {
     throw Error("Unexpected schema history");
   }
   await ready(db);

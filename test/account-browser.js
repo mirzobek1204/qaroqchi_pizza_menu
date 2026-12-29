@@ -65,6 +65,7 @@ async function main() {
       new Date(Date.now() + 18180000).toISOString().slice(0, 16),
     );
     await a.check("[name=public_announcement]");
+    await a.selectOption("#promo [name=state]", "active");
     await a.click("#promo [type=submit]");
     await a.waitForSelector('[data-act="code:1"]');
     await fits(a);
@@ -169,6 +170,8 @@ async function main() {
     await s.waitForSelector("#checkout");
     await fits(s);
     assert.equal(await s.locator(".line").count(), 1);
+    await s.waitForSelector("[data-act=remove-promo]");
+    await s.click("#checkout .sticky button");
     assert.equal(await s.inputValue("[name=name]"), "Sinovbek");
     await click(s, "address:1");
     await s.waitForSelector('#checkout .route:has-text("Beruniy markazi")');
@@ -177,6 +180,8 @@ async function main() {
       (await s.innerText("#checkout .sticky")).replace(/\D/g, ""),
       /42000/,
     );
+    await s.click("#checkout .sticky button");
+    await s.waitForSelector(".step-3");
     await s.click("#checkout .sticky button");
     await s.waitForSelector(".ticket");
     await click(a, "tab:orders");
@@ -335,6 +340,12 @@ async function main() {
     await click(s, "profile");
     await s.waitForSelector("#customer-phone .primary:disabled");
     assert.equal(requests, 1);
+    await click(a, "close");
+    await a.uncheck("[name=automatic]");
+    await Promise.all([
+      a.waitForResponse((r) => r.url() === url + "/api/admin/settings"),
+      a.click("#settings [type=submit]"),
+    ]);
     const f = await staff.newPage();
     await f.route(url + "/api/map-config", (r) =>
       r.fulfill({ json: { search: false } }),
@@ -343,6 +354,7 @@ async function main() {
     await f.click("[data-act=browse]");
     await click(f, "add:1");
     await click(f, "cart");
+    await f.click("#checkout .sticky button");
     await click(f, "map-location");
     await f.waitForSelector(".leaflet-container");
     await f.locator("#location-map").click({ position: { x: 90, y: 100 } });
@@ -356,6 +368,7 @@ async function main() {
     const manual = await staff.newPage();
     await manual.goto(url);
     await click(manual, "cart");
+    await manual.click("#checkout .sticky button");
     await click(manual, "map-location");
     await manual.waitForSelector(".map-fallback", { timeout: 12000 });
     await manual.fill("[name=address]", "Sinov, 123");

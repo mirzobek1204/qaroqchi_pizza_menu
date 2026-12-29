@@ -9,12 +9,29 @@ let menu,
   query = "",
   onlyFav = false,
   detail,
-  orders = [],
+  orderCache = read("orders-cache", null),
+  orders = Array.isArray(orderCache)
+    ? orderCache
+    : Array.isArray(orderCache?.orders)
+      ? orderCache.orders
+      : [],
+  orderCacheOwner = Array.isArray(orderCache) ? "guest" : orderCache?.owner,
   view = "",
   busy = false,
   promo = null;
 let promoCampaignTimer;
-let customerSession = null;
+let customerSession = null,
+  wallet = null,
+  useBonus = false;
+async function loadWallet() {
+  const id = customerSession?.id;
+  if (!id) return;
+  const state = await api("wallet");
+  if (customerSession?.id !== id) return;
+  wallet = state;
+  if (view === "cart" && dialog.open && !busy) drawCart();
+  if (view === "profile" && dialog.open) profile();
+}
 const draft = {
   mode: "delivery",
   name: "",
@@ -145,7 +162,11 @@ const nav = (a, i, l) =>
       "<span>" +
       l +
       "</span>" +
-      (a === "cart" ? '<b class="badge"></b>' : ""),
+      (a === "cart"
+        ? '<b class="badge cart-badge"></b>'
+        : a === "orders"
+          ? '<b class="badge order-badge" aria-live="polite"></b>'
+          : ""),
     "plain " + a,
     l,
   );
@@ -262,11 +283,21 @@ async function refreshCustomer() {
   if (request !== identityRequest) return;
   customerSession = state.customer;
   identityReady = true;
+  const owner = customerSession?.id ?? "guest";
+  if (orderCacheOwner && orderCacheOwner !== owner) {
+    orders = [];
+    save("orders-cache", { owner, orders });
+  }
+  orderCacheOwner = owner;
   favorites = new Set(customerSession?.favorites || read("fav", []));
   otpRules = state.otpRules || otpRules;
   manualSms = state.manualSms;
-  if (previous?.id !== customerSession?.id) {
+  if (previous && previous.id !== customerSession?.id) {
     orders = [];
+    save("orders-cache", { owner, orders });
+    wallet = null;
+    useBonus = false;
+    if (customerSession) void loadWallet().catch(failure);
     promo = null;
     defaultRecipient = customerSession
       ? {
@@ -284,7 +315,11 @@ async function refreshCustomer() {
       draft.comment = "";
       loginPhone = loginName = "";
     }
-    if (customerSession) useAddress(customerSession.addresses?.[0]);
+    if (customerSession) {
+      useAddress(customerSession.addresses?.[0]);
+      draft.comment = "";
+      draft.code = "";
+    }
     if (menu) {
       if (view === "cart") drawCart();
       topbar();
@@ -304,13 +339,13 @@ function savedAddresses() {
       }))
     : guestBook;
   return list.length
-    ? `<div class="stack saved-list"><h3>Saqlangan manzillar</h3>${list.map((a) => `<div class="row">${btn("address:" + a.id, icon("map-pin", 17) + esc([a.label, a.address, a.apartment, a.landmark].filter(Boolean).join(" · ")), "grow light")}${btn("forget:" + a.id, icon("trash-2", 17), "round", "O‘chirish")}</div>`).join("")}</div>`
+    ? `<div class="stack saved-list"><h3>Saqlangan manzillar</h3>${list.map((a) => `<div class="row">${btn("address:" + a.id, icon("map-pin", 17) + esc([a.label, a.address, a.apartment, a.landmark].filter(Boolean).join(" · ")), "grow light")}${btn("edit-address:" + a.id, icon("pen-line", 16), "round", "Tahrirlash")}${btn("forget:" + a.id, icon("trash-2", 17), "round", "O‘chirish")}</div>`).join("")}</div>`
     : "";
 }
 function profile() {
   view = "profile";
   sheet(
-    `<div class="stack account"><h2>Profilim</h2><form id="customer-profile" class="stack"><b>${esc(customerSession.phone)}</b><label>Ismingiz<input name="profile_name" maxlength="70" required minlength="2" value="${esc(customerSession.name)}"></label><button class="primary">Saqlash</button></form>
+    `<div class="stack account"><h2>Profilim</h2>${wallet ? `<details class="stack"><summary>Bonus · ${money(wallet.balance)}</summary>${wallet.history.map((x) => `<p>${esc(localStamp(x.at))} · ${esc(x.kind)} · ${money(x.amount)} ${x.expires ? " · " + esc(localStamp(x.expires)) : ""}</p>`).join("") || "Hozircha bonus yo‘q"}</details>` : ""}<form id="customer-profile" class="stack"><b>${esc(customerSession.phone)}</b><label>Ismingiz<input name="profile_name" maxlength="70" required minlength="2" value="${esc(customerSession.name)}"></label><button class="primary">Saqlash</button></form>
   ${savedAddresses()}${btn("location", icon("map-pin") + "Manzil qo‘shish")}
   ${btn("orders", icon("clipboard-list") + "Buyurtmalarim")}
   ${btn("favorites", icon("heart") + "Sevimlilar")}
@@ -332,11 +367,29 @@ async function reloadIdentity() {
 const contacts = () =>
   `<div class="stack"><h3>${esc(r.name)}</h3><p>${esc(r.address)}</p><span>${icon("clock-3", 17)} ${esc(hoursText(r))}${r.minutes ? " · Tayyorlash " + r.minutes + " daqiqa" : ""}</span>${r.phones.map((n) => `<a href="tel:${esc(n.replace(/\s/g, ""))}">${icon("phone", 16)} ${esc(n)}</a>`).join("")}<div class="row">${["instagram", "telegram"].map((k) => (r[k] ? `<a href="${esc(r[k])}" rel="noopener" target="_blank">${k === "instagram" ? "Instagram" : "Telegram"}</a>` : "")).join("")}</div></div>`;
 function updateBadge() {
-  for (const b of $$(".badge")) {
-    b.textContent = cart.reduce((n, x) => n + x.qty, 0);
+  const cartCount = cart.reduce((n, x) => n + x.qty, 0),
+    active = activeOrderCount();
+  for (const b of $$(".cart-badge")) {
+    b.textContent = cartCount;
     b.hidden = !cart.length;
   }
+  for (const button of $$("#top .orders, #mobile .orders")) {
+    const live = active > 0;
+    button.classList.toggle("has-active", live);
+    button.setAttribute(
+      "aria-label",
+      live ? `Buyurtmalar, ${active} ta faol` : "Buyurtmalar",
+    );
+    const badge = $(".order-badge", button);
+    if (badge) {
+      badge.textContent = active;
+      badge.hidden = !live;
+    }
+  }
 }
+const activeOrderCount = () =>
+  orders.filter((o) => !["done", "cancelled", "rejected"].includes(o.status))
+    .length;
 function featured(p) {
   return btn(
     "product:" + p.id,
@@ -365,13 +418,103 @@ function recommendationsBanner() {
   if (!banners.length) return "";
   return `<section class="offers rail" aria-label="Tavsiyalar">${banners.map((b) => `<article class="offer"><img loading="lazy" decoding="async" src="${esc(b.image)}" alt=""><div><h2>${esc(b.title)}</h2><p>${esc(b.subtitle)}</p>${btn(by(b.product) ? "product:" + Number(b.product) : "cat:" + (b.category || 0), "Ko‘rish " + icon("arrow-right", 16), "gold")}</div></article>`).join("")}</section>`;
 }
-function campaignMarkup() {
-  const campaigns = (menu?.campaigns || []).filter(
-    (x) => x.public_announcement,
+
+function activeOffers() {
+  return (menu?.campaigns || []).filter(
+    (c) => c.public_announcement && !(Date.parse(c.expires_at) <= serverNow()),
   );
+}
+const promoKey = (c) => c.id + "-" + c.revision;
+function campaignMarkup() {
+  const campaigns = activeOffers();
   if (!campaigns.length) return "";
-  const food = products.find((p) => p.is_available && p.image);
-  return `<section class="campaigns" aria-label="Aksiyalar">${campaigns.map((c) => `<article class="campaign-card" data-expires="${esc(c.expires_at || "")}">${food ? photo(food, "campaign-photo") : ""}<div><span class="eyebrow">MAXSUS TAKLIF</span><h2>${esc(c.title || "Qaroqchi Pizza aksiyasi")}</h2><p>${esc(c.description || c.label || "")}</p><small>${c.type === "percent" ? c.value + "% chegirma" : c.type === "fixed" ? money(c.value) + " chegirma" : "Yetkazish bepul"}${c.min_subtotal ? " · Min. " + money(c.min_subtotal) : ""}</small></div><div class="campaign-code"><b>${esc(c.code)}</b><button type="button" data-act="copy-promo:${esc(c.code)}">${icon("copy", 16)} Nusxalash</button><span class="campaign-countdown">Vaqt cheksiz</span></div><button type="button" class="gold campaign-use" data-act="use-promo:${esc(c.code)}">Hozir foydalanish</button></article>`).join("")}</section>`;
+  const unread = campaigns.filter(
+    (c) => c.announce && !read("seen-" + promoKey(c), false),
+  );
+  const current = unread[0];
+  return `<section class="offers-zone" aria-label="Faol aksiyalar"><div class="between"><h2>Faol aksiyalar</h2>${campaigns.length > 1 ? btn("slide-promo", "Keyingi " + icon("chevron-right", 16), "light") : ""}</div>
+ ${current ? `<div class="announcement row" role="status">${icon("bell-ring")}<b class="grow">${unread.length} yangi aksiya · ${esc(current.title || current.code)}</b>${btn("dismiss-promo:" + promoKey(current), icon("x"), "round", "Xabarni yopish")}</div>` : ""}
+ <div class="campaigns">${campaigns
+   .map((c) => {
+     const food = products.find(
+       (p) =>
+         p.image &&
+         p.is_available &&
+         (!c.productIds.length || c.productIds.includes(p.id)) &&
+         (!c.categoryIds.length || c.categoryIds.includes(p.category_id)),
+     );
+     const scope = [
+       ...products
+         .filter((p) => c.productIds.includes(p.id))
+         .map((p) => p.name),
+       ...menu.categories
+         .filter((k) => c.categoryIds.includes(k.id))
+         .map((k) => k.name),
+     ].join(" · ");
+     return `<article class="campaign-card" data-expires="${esc(c.expires_at || "")}">${photo({ image: c.banner || food?.image, name: c.title }, "campaign-photo")}<div><strong>${c.type === "percent" ? c.value + "%" : c.type === "fixed" ? money(c.value) : "Yetkazish bepul"}</strong><h2>${esc(c.title || c.code)}</h2><p>${esc(c.description)}</p><small>${esc(scope)} ${c.min_subtotal ? " · Kamida " + money(c.min_subtotal) : ""} ${c.max_discount ? " · Ko‘pi bilan " + money(c.max_discount) : ""} ${c.per_customer_limit ? " · Bir mijozga " + c.per_customer_limit + " marta" : ""}</small></div><div class="campaign-code"><b>${esc(c.code)}</b>${btn("copy-promo:" + c.code, icon("copy", 16) + " Nusxalash")}<span class="campaign-countdown"></span></div>${btn("use-promo:" + c.code, "Promokodni ishlatish", "gold campaign-use")}</article>`;
+   })
+   .join("")}</div></section>`;
+}
+let quoteRequest = 0,
+  quoteTimer;
+function cartQuote(code) {
+  return api("promo/quote", {
+    mode: draft.mode,
+    phone: draft.phone,
+    code,
+    items: lines().map(({ id, sizeId, qty, price }) => ({
+      id,
+      sizeId,
+      qty,
+      price,
+    })),
+  });
+}
+function recommendOffers() {
+  clearTimeout(quoteTimer);
+  const seq = ++quoteRequest,
+    root = $("#promo-options");
+  if (!root || !activeOffers().length || lines().some((x) => x.invalid)) return;
+  root.textContent = "Aksiyalar tekshirilmoqda…";
+  quoteTimer = setTimeout(async () => {
+    try {
+      const { options } = await cartQuote("");
+      if (!root.isConnected || seq !== quoteRequest) return;
+      root.innerHTML = options
+        .map(
+          (o, i) =>
+            `<div class="between"><span><b>${esc(o.code)}</b><small>${o.missing ? "Yana " + money(o.missing) + " qo‘shing" : esc(o.message) || (!i ? "Eng foydali promokod · " : "") + money(o.savings)}</small></span>${!o.message && promo?.code !== o.code ? btn("use-promo:" + o.code, "Qo‘llash", "light") : ""}</div>`,
+        )
+        .join("");
+    } catch (e) {
+      root.textContent = "Aksiyalarni tekshirib bo‘lmadi";
+    }
+  }, 130);
+}
+async function applyOffer(code) {
+  const fingerprint = JSON.stringify([cart, draft.phone, draft.mode]);
+  const request = ++quoteRequest;
+  const { selected } = await cartQuote(code);
+  if (request !== quoteRequest) return;
+  if (
+    fingerprint !== JSON.stringify([cart, draft.phone, draft.mode]) ||
+    view !== "cart" ||
+    step !== 1
+  )
+    return;
+  if (selected.message)
+    return toast(
+      selected.message +
+        (selected.missing ? " Yana " + money(selected.missing) : ""),
+    );
+  promo = selected.promo;
+  draft.code = promo.code;
+  drawCart();
+  toast(
+    "Promokod muvaffaqiyatli qo‘llanildi! Siz " +
+      money(selected.savings) +
+      " tejadingiz!",
+  );
 }
 function startCampaignTimers() {
   clearInterval(promoCampaignTimer);
@@ -385,7 +528,7 @@ function startCampaignTimers() {
         const rail = card.parentElement;
         card.remove();
         if (!rail.childElementCount) {
-          rail.remove();
+          rail.closest(".offers-zone")?.remove();
           clearInterval(promoCampaignTimer);
         }
         return;
@@ -404,7 +547,7 @@ function startCampaignTimers() {
 function sizes(p) {
   if (!p.sizes.length) return "";
   if (p.sizes.length === 1)
-    return `<strong class="single-price">${money(price(p))}</strong>`;
+    return `${p.original > price(p) ? "<del>" + money(p.original) + "</del>" : ""}<strong class="single-price">${money(price(p))}</strong>`;
   return `<div class="variants" role="group" aria-label="O‘lcham va narx">${p.sizes.map((s) => btn("size:" + p.id + ":" + s.id, `<i></i><span>${esc(s.label)}</span><b>${money(price(p, s)).replace(/\s/g, "\u202f")}</b>`, size(p) === s ? "active" : "", "", 'aria-pressed="' + (size(p) === s) + '"')).join("")}</div>`;
 }
 function selectedQty(p) {
@@ -433,7 +576,7 @@ function segments(p) {
   return `<div class="segments ${cm ? "cm" : ""}" role="group" aria-label="O‘lcham">${p.sizes.map((s) => btn("size:" + p.id + ":" + s.id, esc(cm ? parseInt(s.label, 10) : s.label), size(p) === s ? "active" : "", s.label, `aria-pressed="${size(p) === s}"`)).join("")}</div>`;
 }
 function card(p) {
-  return `<article class="card" data-product="${p.id}">${fav(p)}${p.discount_percent ? `<span class="sale">−${p.discount_percent}%</span>` : ""}${btn("product:" + p.id, photo(p) + `<h3>${esc(p.name)}</h3>`, "cover")}<p>${esc(text(p))}</p>${segments(p)}<div class="buy-row"><strong class="selected-price" aria-live="polite">${size(p) ? money(price(p)) : ""}</strong><div class="buy">${buyAction(p)}</div></div></article>`;
+  return `<article class="card" data-product="${p.id}">${fav(p)}${p.discount_percent ? `<span class="sale">−${p.discount_percent}%</span>` : ""}${btn("product:" + p.id, photo(p) + `<h3>${esc(p.name)}</h3>`, "cover")}<p>${esc(text(p))}</p>${segments(p)}${p.original && size(p) && p.original > price(p) ? `<del>${money(p.original)}</del>` : ""}<div class="buy-row"><strong class="selected-price" aria-live="polite">${size(p) ? money(price(p)) : ""}</strong><div class="buy">${buyAction(p)}</div></div></article>`;
 }
 function syncProduct(p) {
   const root = $('[data-product="' + p.id + '"]');
@@ -541,7 +684,7 @@ function render() {
       ? "Qidiruv natijalari"
       : menu.categories.find((c) => c.id === cat)?.name || "Barcha taomlar";
   $("#results").innerHTML =
-    `<h2 class="heading">${esc(title)} <small>${list.length} ta</small>${query || onlyFav ? btn("home", "Tozalash", "plain red") : ""}</h2><div class="grid">${list.map(card).join("")}${!query && !onlyFav ? campaignMarkup() : ""}</div>${!list.length ? empty("Taom topilmadi") : ""}${!cat && !query && !onlyFav ? recommendationsBanner() + captainSection() + (popular.length ? `<h2 class="heading">${icon("flame")} Ko‘p buyurtma qilingan</h2><div class="rail picks">${popular.map(featured).join("")}</div>` : "") : ""}`;
+    `${!query && !onlyFav && !cat ? campaignMarkup() : ""}<h2 class="heading">${esc(title)} <small>${list.length} ta</small>${query || onlyFav ? btn("home", "Tozalash", "plain red") : ""}</h2><div class="grid">${list.map(card).join("")}</div>${!list.length ? empty("Taom topilmadi") : ""}${!cat && !query && !onlyFav ? recommendationsBanner() + captainSection() + (popular.length ? `<h2 class="heading">${icon("flame")} Ko‘p buyurtma qilingan</h2><div class="rail picks">${popular.map(featured).join("")}</div>` : "") : ""}`;
   startCampaignTimers();
   const nextFooter = footerMarkup();
   if (nextFooter !== footerContent) {
@@ -634,7 +777,7 @@ function drawProduct() {
     (size(p) ? price(p) * detail.qty : 0) +
     extras.reduce((n, x) => n + (detail.extra.has(x.id) ? price(x) : 0), 0);
   sheet(
-    `<div class="detail"><div class="visual">${photo(p)}${fav(p)}</div><div class="stack"><h2>${esc(p.name)}</h2>${p.ingredients ? "<p>" + esc(p.ingredients) + "</p>" : ""}${p.description && p.description !== p.ingredients ? "<p>" + esc(p.description) + "</p>" : ""}${sizes(p)}${size(p) && p.is_available ? `<div class="between">${counter(detail.qty, "d")}<small>Miqdor</small></div><b>Qo‘shimcha tanlang</b><div class="rail extras">${extras.map((x) => btn("extra:" + x.id, photo(x) + esc(x.name) + "<small>+" + money(price(x)) + "</small>", detail.extra.has(x.id) ? "picked" : "")).join("")}</div><b>Sizga ham yoqishi mumkin</b><div class="rail extras related">${related.map((x) => btn("product:" + x.id, photo(x) + esc(x.name) + "<small>" + money(price(x)) + "</small>")).join("")}</div>${btn("confirm", "Savatga qo‘shish · " + money(amount), "primary full confirm")}` : p.is_available && r.phones.length ? `<a class="btn primary" href="tel:${esc(r.phones[0])}">Narxni so‘rang</a>` : "Tugagan"}</div></div>`,
+    `<div class="detail"><div class="visual">${photo(p, "", true)}${fav(p)}</div><div class="stack"><h2>${esc(p.name)}</h2>${p.ingredients ? "<p>" + esc(p.ingredients) + "</p>" : ""}${p.description && p.description !== p.ingredients ? "<p>" + esc(p.description) + "</p>" : ""}${sizes(p)}${size(p) && p.is_available ? `<div class="between">${counter(detail.qty, "d")}<small>Miqdor</small></div><b>Qo‘shimcha tanlang</b><div class="rail extras">${extras.map((x) => btn("extra:" + x.id, photo(x) + esc(x.name) + "<small>+" + money(price(x)) + "</small>", detail.extra.has(x.id) ? "picked" : "")).join("")}</div><b>Sizga ham yoqishi mumkin</b><div class="rail extras related">${related.map((x) => btn("product:" + x.id, photo(x) + esc(x.name) + "<small>" + money(price(x)) + "</small>")).join("")}</div>${btn("confirm", "Savatga qo‘shish · " + money(amount), "primary full confirm")}` : p.is_available && r.phones.length ? `<a class="btn primary" href="tel:${esc(r.phones[0])}">Narxni so‘rang</a>` : "Tugagan"}</div></div>`,
     "product",
   );
 }
@@ -697,7 +840,23 @@ function totals() {
     (r.free && sub - discount >= r.free)
       ? 0
       : r.fee;
-  return { sub, discount, fee, total: sub + fee - discount, active, items };
+  const allowed = wallet?.enabled
+    ? Math.min(
+        wallet.balance,
+        Math.floor(((sub - discount) * wallet.cap) / 100),
+      )
+    : 0;
+  const bonus = useBonus ? allowed : 0;
+  return {
+    sub,
+    discount,
+    fee,
+    allowed,
+    bonus,
+    total: sub + fee - discount - bonus,
+    active,
+    items,
+  };
 }
 function field(key, label, max, attrs = "") {
   return `<label>${label}<input name="${key}" value="${esc(draft[key])}" maxlength="${max}" ${attrs}></label>`;
@@ -710,7 +869,7 @@ function locationFields() {
      ? `<div class="location-summary">${icon("store", 18)}<span><b>${esc(r.name)}</b><small>${esc(r.address)} · ${r.minutes ? r.minutes + " daqiqa" : "Tayyorlash vaqti tasdiqlanadi"}</small></span></div>`
      : `${btn("map-location", icon("map-pin", 19) + "<span>" + esc(draft.address || "Manzilni tanlash") + "</span>" + icon("chevron-right", 17), "route")}${savedAddresses()}`
  }
- <details class="recipient" ${$("#checkout .recipient")?.open ? "open" : ""}>
+ <details class="recipient" ${!hasPhone(draft.phone) || $("#checkout .recipient")?.open ? "open" : ""}>
  <summary>${icon("user-round", 19)}<span>${esc(draft.name || "Qabul qiluvchi")}<small>${hasPhone(draft.phone) ? esc(draft.phone) : "Telefon raqamini kiriting"}</small></span>${icon("pen-line", 17)}</summary>
  <div class="stack">${field("name", "Ism va familiya", 70, 'autocomplete="name"')}${field("phone", "Telefon raqami", 24, 'type="tel" inputmode="numeric" autocomplete="tel"')}
  ${customerSession ? "" : `<label class="remember"><input type="checkbox" name="remember" ${draft.remember ? "checked" : ""}> Keyingi buyurtmalar uchun saqlash</label>`}
@@ -749,7 +908,7 @@ function sides() {
         .join("")}</div></section>`
     : "";
 }
-let editing, editorFrom;
+let editing, editorFrom, editingAddressId;
 let disposeEditor;
 function clearMaps() {
   disposeEditor?.();
@@ -782,8 +941,12 @@ function loadResource(src) {
 function prepareAddress() {
   return Promise.all([loadResource("/maps.js"), loadResource("/address.js")]);
 }
-async function openLocationEditor(submit = false) {
+async function openLocationEditor(submit = false, saved = null) {
   const from = view;
+  editingAddressId = saved?.id;
+  const previous = addressData();
+  const mode = draft.mode;
+  if (saved) useAddress(saved);
   try {
     await prepareAddress();
     if (from === view && dialog.open) window.showAddressEditor(submit);
@@ -799,30 +962,119 @@ async function openLocationEditor(submit = false) {
     );
     dialog.dataset.quote = String(totals().total);
     editing.lat = editing.lng = null;
+  } finally {
+    if (saved) {
+      useAddress(previous);
+      draft.mode = mode;
+      if (view === "location") {
+        const consent = $("[name=save_address]", dialog),
+          label = $("[name=label]", dialog);
+        if (consent) consent.checked = true;
+        if (label)
+          label.value =
+            saved.label ||
+            read("address-label-" + customerSession?.id + "-" + saved.id, "Uy");
+        if ($(".landmark")) $(".landmark").open = true;
+      }
+    }
   }
+}
+
+let step = 1;
+const checkoutSteps = ["Savat", "Yetkazish", "Tasdiqlash", "Kuzatish"];
+function stepsBar(n) {
+  return `<ol class="checkout-steps" aria-label="Buyurtma bosqichlari">${checkoutSteps.map((t, i) => `<li ${n === i + 1 ? 'aria-current="step"' : ""} class="${i < n ? "lit" : ""}"><b>${i + 1}</b>${t}</li>`).join("")}</ol>`;
+}
+function routePage(path, replace = false) {
+  if (location.hash !== "#" + path)
+    history[replace ? "replaceState" : "pushState"](
+      { qp: path },
+      "",
+      "#" + path,
+    );
+}
+function leavePage() {
+  if (/^#(checkout|track)\//.test(location.hash))
+    history.replaceState(null, "", location.pathname + location.search);
 }
 function drawCart() {
   view = "cart";
+  if (!cart.length) step = 1;
+  routePage("checkout/" + step);
   if (cart.length && draft.mode === "delivery")
     prepareAddress()
       .then(() => QaroqchiMaps.prepare())
       .catch(() => {});
-  const { items, sub, discount, fee, total, active } = totals();
+  const { items, sub, discount, fee, total, active, bonus, allowed } = totals();
   const minimum = sub < r.minimum ? "Minimal buyurtma " + money(r.minimum) : "";
   const blocked =
     r.reason || minimum || !r[draft.mode] || items.some((x) => x.invalid);
+  const labels = ["", "Savat", "Qabul qilish", "Buyurtmani tekshiring"];
+  const page =
+    step === 1
+      ? `${items.map(({ p, s, qty, price, invalid }, i) => `<div class="line row">${p ? photo(p) : ""}<div class="grow stack"><div class="between"><b>${esc(p?.name || "Mavjud emas")}</b>${btn("remove:" + i, icon("trash-2", 18), "plain red", "Olib tashlash")}</div>${p?.components ? `<small>${esc(p.components)}</small>` : ""}${invalid ? '<span class="red">Mavjud emas</span>' : `<small>1 dona · ${money(price)}</small>`}${p && (p.sizes.length > 1 || (!s && p.sizes.length)) ? `<select aria-label="O‘lcham" data-item="${i}">${!s ? "<option disabled selected>O‘lchamni tanlang</option>" : ""}${p.sizes.map((z) => `<option value="${z.id}" ${z === s ? "selected" : ""}>${esc(z.label)}</option>`).join("")}</select>` : esc(s?.label)}<div class="between">${counter(qty, i)}<b>${s ? money(price * qty) : "—"}</b></div></div></div>`).join("")}<section class="extras promo-entry stack"><b>${icon("tag", 17)} Promokod</b><div class="row"><input name="code" maxlength="24" aria-label="Promokod" placeholder="Kodni kiriting" value="${esc(draft.code)}">${btn("promo", "Qo‘llash", "light")}</div>${promo ? btn("remove-promo", esc(promo.code) + " · Bekor qilish", "plain red full") : ""}<div id="promo-options" class="stack"></div></section>${sides()}`
+      : step === 2
+        ? `${locationFields()}${field("comment", "Yetkazish bo‘yicha izoh (ixtiyoriy)", 500)}`
+        : `<section class="review-contact"><b>${esc(draft.name || "Mehmon")} · ${esc(draft.phone)}</b><p>${esc(draft.mode === "pickup" ? r.address : [draft.address, draft.apartment, draft.landmark].filter(Boolean).join(" · "))}</p>${esc(draft.comment)} ${btn("step-back", "Tahrirlash", "plain red")}</section>
+ ${items.map(({ p, s, qty, price }) => `<div class="row review-line">${p ? photo(p) : ""}<div class="grow">${qty} × ${esc(p?.name)}<small>${esc(s?.label)}</small></div><b>${money(qty * price)}</b></div>`).join("")}
+ <div class="row">${icon("banknote")} Faqat naqd to‘lov</div>`;
   sheet(
-    `<div class="cart-title">${btn("close", icon("chevron-left"), "round", "Orqaga")}<h2>Savat</h2>${items.length ? btn("clear", icon("trash-2", 18) + " Tozalash", "plain red", "Savatni bo‘shatish") : ""}</div>${
-      !items.length
-        ? empty("Savat bo‘sh")
-        : `<form id="checkout" class="stack" novalidate>${items.map(({ p, s, qty, price, invalid }, i) => `<div class="line row">${p ? photo(p) : ""}<div class="grow stack"><div class="between"><b>${esc(p?.name || "Mavjud emas")}</b>${btn("remove:" + i, icon("trash-2", 18), "plain red", "Olib tashlash")}</div>${invalid ? '<span class="red">Mavjud emas</span>' : `<small>1 dona · ${money(price)}</small>`}${p && (p.sizes.length > 1 || (!s && p.sizes.length)) ? `<select aria-label="O‘lcham" data-item="${i}">${!s ? "<option disabled selected>O‘lchamni tanlang</option>" : ""}${p.sizes.map((z) => `<option value="${z.id}" ${z === s ? "selected" : ""}>${esc(z.label)}</option>`).join("")}</select>` : esc(s?.label)}<div class="between">${counter(qty, i)}<b>${s ? money(price * qty) : "—"}</b></div></div></div>`).join("")}${sides()}${locationFields()}
-<details class="extras" ${promo || draft.code || draft.comment || $("#checkout .extras")?.open ? "open" : ""}><summary>Izoh yoki promokod qo‘shish</summary><div class="stack">
-${field("comment", "Buyurtmaga izoh", 500)}
-<div class="row"><input name="code" maxlength="24" aria-label="Promokod" placeholder="Promokod" value="${esc(promo?.code || draft.code)}">${btn("promo", promo ? "Bekor qilish" : "Qo‘llash")}</div></div></details><small>Naqd to‘lov</small>${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full sun" ${blocked || busy ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : draft.mode === "delivery" && !draft.address ? "Davom etish" : "Buyurtma berish"} • ${money(total)} ${icon("arrow-right", 17)}</button></div></form>`
-    }`,
-    "bottom-sheet drawer cart-sheet",
+    `<div class="order-wrap"><div class="cart-title">${btn(step === 1 ? "close" : "step-back", icon("chevron-left"), "round page-back", "Orqaga")}<h2>${labels[step]}</h2>${step === 1 && cart.length ? btn("clear", icon("trash-2", 18) + " Tozalash", "plain red", "Savatni bo‘shatish") : ""}</div>
+ ${stepsBar(step)}
+ ${!cart.length ? empty("Savat bo‘sh") : `<form id="checkout" class="stack" novalidate>${page}<section class="stack bill">${step === 1 && allowed ? btn("bonus", (useBonus ? "Bonusni olib tashlash" : "Bonus ishlatish") + " · " + money(allowed), "light") : ""}${bonus ? `<div class="between">Bonus<b>−${money(bonus)}</b></div>` : ""}${active ? `<b>${esc(active.code)} · Siz ${money(Math.max(0, discount + (draft.mode === "delivery" && !(r.free && sub >= r.free) ? r.fee : 0) - fee))} tejadingiz</b>` : ""}${promo && !active ? `<small class="warn">${sub < promo.min_subtotal ? "Minimal summa " + money(promo.min_subtotal) : "Tanlangan taomlar uchun kod amal qilmaydi"}</small>` : ""}<div class="between">Taomlar<b>${money(sub)}</b></div>${discount ? '<div class="between">Chegirma<b>−' + money(discount) + "</b></div>" : ""}<div class="between">${draft.mode === "pickup" ? "Olib ketish" : "Yetkazish"}<b>${deliveryPrice(fee)}</b></div>${draft.mode === "delivery" && !fee ? "<small>Beruniy hududida yetkazib berish bepul</small>" : ""}</section><div class="sticky">${blocked ? '<small class="red">' + esc(reasonText(r) || minimum || "Tanlovni tekshiring") + "</small>" : ""}<button class="primary full sun" ${blocked || busy ? "disabled" : ""}>${busy ? "Yuborilmoqda…" : step === 3 ? "Buyurtmani tasdiqlash" : "Davom etish"} · ${money(total)} ${icon("arrow-right", 17)}</button></div></form>`}</div>`,
+    "order-page cart-sheet step-" + step,
   );
+  recommendOffers();
 }
+function previousStep() {
+  if (view === "location") return $('[data-act="location-back"]')?.click();
+  if (step > 1) {
+    step--;
+    routePage("checkout/" + step, true);
+    drawCart();
+  } else closeSheet();
+}
+function restorePage() {
+  const match = location.hash.match(/^#(checkout|track)\/(\d+)$/);
+  if (!menu || busy) return;
+  if (!match) {
+    if (
+      dialog.classList.contains("order-page") ||
+      (view === "location" && locationReturnToCart)
+    )
+      closeSheet();
+    return;
+  }
+  clearMaps();
+  if (match[1] === "track") {
+    if (orders.some((o) => o.id === +match[2])) track(+match[2]);
+    else leavePage();
+  } else if (cart.length) {
+    step = Math.min(3, Math.max(1, +match[2]));
+    if (
+      step === 3 &&
+      (!hasPhone(draft.phone) || (draft.mode === "delivery" && !draft.address))
+    )
+      step = 2;
+    routePage("checkout/" + step, true);
+    drawCart();
+  } else {
+    leavePage();
+    closeSheet();
+  }
+}
+window.addEventListener("popstate", restorePage);
+document.addEventListener("keydown", (e) => {
+  if (
+    e.key === "Escape" &&
+    dialog.open &&
+    dialog.classList.contains("order-page") &&
+    !$("dialog.qp-ask[open]")
+  ) {
+    e.preventDefault();
+    window.qpBack();
+  }
+});
 const finished = (o) => ["done", "cancelled", "rejected"].includes(o.status);
 function progress(o) {
   const pickup = o.mode === "pickup";
@@ -830,7 +1082,7 @@ function progress(o) {
     "Buyurtma qabul qilindi",
     "Tayyorlanmoqda",
     pickup ? "Olib ketishga tayyor" : "Yetkazib berilmoqda",
-    pickup ? "Olib ketildi" : "Yetkazib berildi",
+    pickup ? "Olib ketildi" : "Yetkazildi",
   ];
   const index = {
     new: 0,
@@ -859,20 +1111,24 @@ function ticket(o, details = false) {
  ${!finished(o) || details || o.status !== "done" ? progress(o) : ""}
  ${details ? `<p>${esc(o.customer_name)} · ${esc(o.phone)}</p>${address ? `<p>${esc(address)}</p>` : ""}${o.lat != null ? `<small>${o.lat}, ${o.lng}</small>` : ""}${o.comment ? `<p>${esc(o.comment)}</p>` : ""}${summary(o)}` : btn("ticket:" + o.id, "Buyurtma tafsilotlari " + icon("chevron-right", 16), "plain red")}
  ${o.status === "done" ? (o.review ? `<p>Bahoyingiz: ${o.review.rating}/5 · ${esc(o.review.comment)}</p>` : btn("review:" + o.id, icon("star", 18) + "Baholash", "light")) : ""}
- ${o.status === "new" ? btn("cancel:" + o.id, "Bekor qilish", "light") : ""}</section>`;
+ ${finished(o) ? btn("reorder:" + o.id, "Qayta buyurtma berish", "sun full") : ""}${o.status === "new" ? btn("cancel:" + o.id, "Bekor qilish", "light") : ""}</section>`;
 }
 let ticketId;
 function track(id) {
   const order = orders.find((o) => o.id === id);
   if (order) {
     view = "ticket";
+    routePage("track/" + id, true);
+    if (!finished(order)) save("tracking", id);
+    else if (read("tracking", null) === id) save("tracking", null);
     ticketId = id;
     sheet(
-      `<h2>Buyurtma tafsilotlari</h2>${ticket(order, true)}<div class="sticky">${btn("history", "Buyurtmalarim", "light full")}</div>`,
-      "bottom-sheet drawer details-sheet",
+      `<div class="order-wrap"><div class="cart-title">${btn("close", icon("chevron-left"), "round page-back", "Menyuga")}<h2>Buyurtma tafsilotlari</h2></div>${order.status === "cancelled" ? "" : stepsBar(4)}<div class="status-art ${esc(order.status)}" aria-live="polite">${icon({ done: "circle-check", cancelled: "circle-x", delivering: "bike", preparing: "pizza" }[order.status] || "chef-hat", 46)}<b>${esc(statusText(order))}</b></div>${ticket(order, true)}<div class="sticky">${btn("history", "Buyurtmalarim", "light full")}</div></div>`,
+      "order-page details-sheet",
     );
     return;
   }
+  leavePage();
   view = "orders";
   const group = (title, items) =>
     items.length
@@ -967,6 +1223,8 @@ dialog.addEventListener("input", (e) => {
 });
 dialog.addEventListener("close", () => {
   if (dialog.open) return;
+  if (view === "ticket") save("tracking", null);
+  leavePage();
   clearMaps();
   clearInterval(resendTimer);
   view = "";
@@ -1010,20 +1268,23 @@ async function completeOrder(id, attempt, receipt) {
       code: "",
     });
     cart = [];
+    useBonus = false;
     promo = null;
     save("cart", []);
     updateBadge();
     for (const p of products) if (p) syncProduct(p);
   }
   if (receipt && !orders.some((o) => o.id === id)) orders.unshift(receipt);
+  save("orders-cache", { owner: customerSession?.id ?? "guest", orders });
+  updateBadge();
   if (orders.some((o) => o.id === id)) {
-    track();
+    track(id);
     void refresh("orders");
   } else {
     closeSheet();
     toast("Buyurtma qabul qilindi");
     await refresh("orders");
-    track();
+    track(id);
   }
 }
 async function recover(attempt) {
@@ -1092,6 +1353,12 @@ dialog.addEventListener("submit", async (e) => {
     return;
   }
   if (busy) return;
+  if (step === 1) {
+    if (promo && !totals().active)
+      return toast("Promokod shartlarini tekshiring yoki kodni olib tashlang");
+    step = 2;
+    return drawCart();
+  }
   if (!navigator.onLine)
     return toast("Internet aloqasini tekshiring. Savat saqlandi.");
   if (!freshMenu || !identityReady) {
@@ -1099,6 +1366,10 @@ dialog.addEventListener("submit", async (e) => {
     return;
   }
   if (!hasPhone(draft.phone)) {
+    if (step === 3) {
+      step = 2;
+      return drawCart();
+    }
     $(".recipient").open = true;
     f.phone.focus();
     return toast("Telefon raqamini kiriting. Masalan, 90 123 45 67");
@@ -1125,6 +1396,39 @@ dialog.addEventListener("submit", async (e) => {
     !r[draft.mode]
   )
     return toast("Savatdagi tanlovni tekshiring.");
+  if (step === 2) {
+    if (promo) {
+      const selectedCode = promo.code;
+      let quote;
+      try {
+        quote = await cartQuote(selectedCode);
+      } catch (err) {
+        failure(err);
+        return;
+      }
+      if (
+        !f.isConnected ||
+        view !== "cart" ||
+        step !== 2 ||
+        promo?.code !== selectedCode
+      )
+        return;
+      if (
+        quote.selected.message ||
+        quote.selected.total !== total + totals().bonus
+      ) {
+        promo = null;
+        draft.code = "";
+        step = 1;
+        drawCart();
+        return toast(
+          quote.selected.message || "Summa yangilandi. Savatni tekshiring.",
+        );
+      }
+    }
+    step = 3;
+    return drawCart();
+  }
   const payload = {
     ...draft,
     name: draft.name.trim().length >= 2 ? draft.name.trim() : "Mehmon",
@@ -1135,6 +1439,7 @@ dialog.addEventListener("submit", async (e) => {
       price,
     })),
     total,
+    bonus: totals().bonus,
     promo: active?.code,
   };
   delete payload.code;
@@ -1179,7 +1484,14 @@ dialog.addEventListener("submit", async (e) => {
     f.inert = false;
     submit.textContent = label;
     submit.disabled = false;
-    if (err.status === 409) await refresh("menu");
+    if (err.status === 409) {
+      if (useBonus) {
+        useBonus = false;
+        step = 1;
+        void loadWallet().catch(failure);
+      }
+      await refresh("menu");
+    }
     if (promo && err.status === 400 && /promokod/i.test(err.message)) {
       promo = null;
       draft.code = "";
@@ -1216,7 +1528,9 @@ actions(async (a, x, y, b) => {
     toast("Ma’lumotlar o‘chirildi");
     return;
   }
+  if (a === "step-back") return previousStep();
   if (a === "cart") {
+    step = 1;
     drawCart();
     dialog.scrollTop = 0;
   }
@@ -1242,6 +1556,24 @@ actions(async (a, x, y, b) => {
       behavior: motion.matches ? "instant" : "smooth",
     });
   }
+  if (a === "dismiss-promo") {
+    save("seen-" + x, true);
+    render();
+    return;
+  }
+  if (a === "slide-promo") {
+    const rail = $(".campaigns");
+    rail.scrollTo({
+      left:
+        rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 10
+          ? 0
+          : rail.scrollLeft + rail.clientWidth,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+    return;
+  }
   if (a === "copy-promo") {
     try {
       await navigator.clipboard.writeText(x);
@@ -1251,10 +1583,13 @@ actions(async (a, x, y, b) => {
     toast("Promokod nusxalandi");
   }
   if (a === "use-promo") {
-    promo = await api("promo/" + encodeURIComponent(x));
-    draft.code = x;
-    if (cart.length) drawCart();
-    else {
+    if (cart.length) {
+      step = 1;
+      drawCart();
+      return applyOffer(x);
+    } else {
+      draft.code = x;
+      promo = activeOffers().find((c) => c.code === x);
       toast("Promokod tanlandi. Savatga taom qo‘shing");
       showCategories();
     }
@@ -1358,6 +1693,54 @@ actions(async (a, x, y, b) => {
     await api("orders/" + x + "/cancel", {});
     await refresh("orders");
   }
+  if (a === "bonus") {
+    useBonus = !useBonus;
+    return drawCart();
+  }
+  if (a === "reorder") {
+    const order = orders.find((o) => o.id === +x);
+    if (!order) return;
+    if (
+      cart.length &&
+      !(await ask(
+        "Savat avvalgi buyurtma bilan almashtirilsinmi?",
+        "Almashtirish",
+      ))
+    )
+      return;
+    await refresh("menu");
+    const warnings = [],
+      next = [];
+    for (const item of order.items) {
+      const p = by(item.product_id),
+        s = p?.sizes.find((s) =>
+          item.variant ? s.id === item.variant : s.label === item.size_label,
+        );
+      if (!p?.is_available || !s || !price(p, s)) {
+        warnings.push(item.product_name + " mavjud emas");
+        continue;
+      }
+      if (
+        price(p, s) !== item.unit_price ||
+        p.name !== item.product_name ||
+        s.label !== item.size_label ||
+        (item.components || "") !== (p.components || "")
+      )
+        warnings.push(p.name + " o‘zgardi");
+      next.push({ id: p.id, sizeId: s.id, qty: item.qty });
+    }
+    if (next.length) {
+      cart = next;
+      promo = null;
+      draft.code = "";
+      useBonus = false;
+      step = 1;
+      syncCart();
+      drawCart();
+    }
+    toast(warnings.join(" · ") || "Joriy narxlar bilan savatni tekshiring");
+    return;
+  }
   if (a === "ticket") track(+x);
   if (a === "history") track();
   if (a === "review") rateOrder(+x);
@@ -1374,6 +1757,11 @@ actions(async (a, x, y, b) => {
   }
   if (a === "location" || a === "map-location" || a === "gps")
     openLocationEditor();
+  if (a === "edit-address")
+    return openLocationEditor(
+      false,
+      (customerSession?.addresses || guestBook).find((v) => v.id === +x),
+    );
   if (a === "address") {
     const address = (customerSession?.addresses || guestBook).find(
       (v) => v.id === +x,
@@ -1431,7 +1819,12 @@ actions(async (a, x, y, b) => {
       b.disabled = true;
       try {
         if (customerSession) {
-          await accountChange({ ...editing, action: "address", consent: true });
+          await accountChange({
+            ...editing,
+            id: editingAddressId,
+            action: "address",
+            consent: true,
+          });
           const saved = customerSession.addresses.find(
             (item) =>
               item.address === editing.address &&
@@ -1440,19 +1833,20 @@ actions(async (a, x, y, b) => {
           if (saved)
             save(
               "address-label-" + customerSession.id + "-" + saved.id,
-              $("[name=label]", dialog).value,
+              $("[name=label]", dialog)?.value || "Uy",
             );
         } else {
           const item = {
             ...editing,
-            id: Date.now(),
-            label: $("[name=label]", dialog).value,
+            id: editingAddressId || Date.now(),
+            label: $("[name=label]", dialog)?.value || "Uy",
           };
           guestBook = [
             item,
             ...guestBook.filter(
               (a) =>
-                a.address !== item.address || a.apartment !== item.apartment,
+                a.id !== item.id &&
+                (a.address !== item.address || a.apartment !== item.apartment),
             ),
           ];
           save("address-book", guestBook);
@@ -1486,13 +1880,14 @@ actions(async (a, x, y, b) => {
     updateBadge();
     drawCart();
   }
+  if (a === "remove-promo") {
+    promo = null;
+    draft.code = "";
+    return drawCart();
+  }
   if (a === "promo") {
-    if (!promo && !draft.code?.trim()) return toast("Promokodni kiriting");
-    if (promo) {
-      promo = null;
-      draft.code = "";
-    } else promo = await api("promo/" + encodeURIComponent(draft.code || ""));
-    drawCart();
+    if (!draft.code?.trim()) return toast("Promokodni kiriting");
+    return applyOffer(draft.code);
   }
 });
 let generation = 0,
@@ -1508,6 +1903,7 @@ function scheduleMenu(data) {
     r.pause,
     r.busy,
     r.nextOpening,
+    r.closesAt,
     data.nextCampaign,
     ...[r.start, r.end].map((t) => Date.parse(day + "T" + t + "+05:00")),
     ...data.products.map((p) => p.stop_until),
@@ -1535,14 +1931,21 @@ async function refresh(event = "sync") {
     if (event !== "orders") {
       const data = await api("menu");
       if (id !== generation) return;
-      if (!freshMenu && menu) $("#message").replaceChildren();
+      if (!freshMenu && menu) {
+        $("#message").replaceChildren();
+        menu = { ...menu, campaigns: [] };
+      }
       freshMenu = true;
-      save("menu-v28", { time: Date.now(), data });
+      save("menu-v30", { time: Date.now(), data });
       scheduleMenu(data);
       if (JSON.stringify(menu) !== JSON.stringify(data)) {
+        const previousTotal = menu && totals().total;
         if (promo && !busy) {
           try {
-            promo = await api("promo/" + encodeURIComponent(promo.code));
+            const checking = promo.code;
+            const checked = await api("promo/validate", { code: checking });
+            if (id !== generation || promo?.code !== checking) return;
+            promo = checked;
           } catch (err) {
             if (err.status === 404) {
               promo = null;
@@ -1552,7 +1955,12 @@ async function refresh(event = "sync") {
           }
         }
         if (id !== generation) return;
-        const previousTotal = menu && totals().total;
+        const announcement = data.campaigns.find(
+          (c) =>
+            c.announce &&
+            !read("seen-" + promoKey(c), false) &&
+            !activeOffers().some((old) => promoKey(old) === promoKey(c)),
+        );
         menu = data;
         r = data.restaurant;
         products = data.products;
@@ -1563,6 +1971,8 @@ async function refresh(event = "sync") {
         )
           topbar();
         render();
+        if (announcement && event === "menu" && previousTotal !== undefined)
+          toast("Yangi aksiya · " + (announcement.title || announcement.code));
         if (
           dialog.open &&
           view === "location" &&
@@ -1574,6 +1984,7 @@ async function refresh(event = "sync") {
           toast("Summa yangilandi. Savatni tekshiring.");
         }
         if (dialog.open && view === "cart" && !busy) {
+          if (step === 3 && previousTotal !== totals().total) step = 1;
           drawCart();
           if (previousTotal !== totals().total)
             toast("Summa yangilandi. Savatni tekshiring.");
@@ -1586,9 +1997,12 @@ async function refresh(event = "sync") {
       if (orderRequest !== orderGeneration) return;
       if (JSON.stringify(list) !== JSON.stringify(orders)) {
         orders = list;
+        save("orders-cache", { owner: customerSession?.id ?? "guest", orders });
+        if (customerSession) void loadWallet().catch(failure);
         if (dialog.open && view === "orders") track();
         if (dialog.open && view === "ticket") track(ticketId);
       }
+      updateBadge();
     }
   } catch (err) {
     failure(err);
@@ -1609,7 +2023,10 @@ window.addEventListener("storage", (e) => {
     cart = read("cart", []);
     for (const p of products) syncProduct(p);
     updateBadge();
-    if (dialog.open && view === "cart") drawCart();
+    if (dialog.open && view === "cart") {
+      step = 1;
+      drawCart();
+    }
   }
 });
 const viewport = window.visualViewport;
@@ -1653,24 +2070,29 @@ window.qpBack = () => {
   }
   if (!dialog.open) return false;
   if (busy) return true;
-  if (view === "location") $('[data-act="location-back"]').click();
+  if (view === "location" && dialog.classList.contains("expanded"))
+    $("[data-act=expand-map]").click();
+  else if (view === "location") $('[data-act="location-back"]').click();
+  else if (view === "cart") previousStep();
   else if (view === "welcome") finishWelcome();
   else closeSheet();
   return true;
 };
 let freshMenu = false,
   identityReady = false;
-const preview = read("menu-v28", null);
-if (preview && Date.now() - preview.time < 86400000) {
+const preview = document.querySelector("#qp-preview")
+  ? JSON.parse($("#qp-preview").textContent)
+  : read("menu-v30", null);
+if (preview && Date.now() - (preview.at || preview.time) < 86400000) {
   try {
-    menu = preview.data;
+    menu = { ...preview.data, campaigns: [] };
     r = menu.restaurant;
     products = menu.products;
     topbar();
     render();
   } catch {
     menu = null;
-    save("menu-v28", null);
+    save("menu-v30", null);
   }
 }
 async function boot() {
@@ -1688,6 +2110,15 @@ async function boot() {
   const attempt = read("attempt", null);
   if (!attempt || !(await recover(attempt).catch(() => false)))
     await refresh("orders");
+  const tracking = read("tracking", null);
+  if (!dialog.open && location.hash) {
+    if (location.hash === "#checkout/3") routePage("checkout/1", true);
+    restorePage();
+  } else if (
+    !dialog.open &&
+    orders.some((o) => o.id === tracking && !finished(o))
+  )
+    track(tracking);
   stopEvents?.();
   stopEvents = connect("", refresh);
 }

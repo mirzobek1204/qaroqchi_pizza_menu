@@ -20,7 +20,12 @@ function validate(kind, b) {
   if (kind === "release") {
     const code = int(b.code, 1, 2100000000),
       size = int(b.size, 1, 300000000);
-    check(/^\d+\.\d+\.\d+$/.test(b.title) && /^[0-9a-f]{64}$/.test(b.sha256));
+    check(
+      typeof b.title === "string" &&
+        typeof b.sha256 === "string" &&
+        /^\d+\.\d+\.\d+$/.test(b.title) &&
+        /^[0-9a-f]{64}$/.test(b.sha256),
+    );
     const allowed = ["Qaroqchi-Pizza-Releases", "qaroqchi_pizza_menu"].map(
       (repo) =>
         "https://github.com/mirzobek1204/" +
@@ -70,9 +75,10 @@ async function modifyApp(b) {
         !(await content()).some((r) => r.code === data.code),
         "Bu build mavjud",
       );
+    b.id = randomInt(1, 2147483647);
     await run(
       "INSERT INTO app_content(id,kind,title,payload,created_at) VALUES(?,?,?,?,?)",
-      randomInt(1, 2147483647),
+      b.id,
       b.kind,
       title,
       JSON.stringify(data),
@@ -264,6 +270,9 @@ module.exports = (app, wrap, limit) => {
     wrap(async (req, res) =>
       res.json({
         items: await content(),
+        audit: await list(
+          "SELECT action,subject,at FROM activity WHERE action LIKE 'app.%' ORDER BY at DESC LIMIT 100",
+        ),
         stats: await list("SELECT * FROM app_checks ORDER BY build DESC"),
       }),
     ),

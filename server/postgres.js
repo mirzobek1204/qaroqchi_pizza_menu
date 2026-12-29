@@ -3,7 +3,7 @@ const { Pool, types } = require("pg");
 const { AsyncLocalStorage } = require("node:async_hooks");
 
 const tables =
-  "settings categories products product_sizes promo_codes admins customers customer_sessions customer_otps customer_addresses customer_favorites sessions orders order_items promo_redemptions order_reviews sms_reservations media activity archive_entries app_content app_checks".split(
+  "settings categories products product_sizes promo_codes admins customers customer_sessions customer_otps customer_addresses customer_favorites sessions orders order_items promo_redemptions order_reviews sms_reservations media activity archive_entries app_content app_checks bonus_ledger expenses".split(
     " ",
   );
 const refs = new RegExp(

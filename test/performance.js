@@ -68,6 +68,7 @@ const start = require("./fixture"),
         );
       await p.waitForTimeout(850);
       const cart = await click("#mobile .cart", "#checkout");
+      await click("#checkout .sticky button", ".recipient");
       const map = await click(
         '[data-act="map-location"]',
         ".leaflet-container,.map-fallback,.simulation",

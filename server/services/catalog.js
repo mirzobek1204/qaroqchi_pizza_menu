@@ -10,28 +10,36 @@ async function catalog() {
   const [categories, sizes, active, promos, [analytics], mostUsed, config] =
     await readBatch([
       "SELECT id,name FROM categories c WHERE NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='categories' AND ar.subject=c.id) ORDER BY sort_order,id",
-      "SELECT id,label,price,product_id FROM product_sizes ORDER BY sort_order,id",
+      "SELECT id,label,price,unit_cost,product_id FROM product_sizes ORDER BY sort_order,id",
       "SELECT * FROM products p WHERE sample=0 AND NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='products' AND ar.subject=p.id) ORDER BY category_id,sort_order,id",
       "SELECT * FROM promo_codes p WHERE NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='promos' AND ar.subject=p.id) ORDER BY id DESC",
       `SELECT count(*) total,
-    COALESCE((SELECT count(*) FROM promo_redemptions),0) redemptions,
-    COALESCE((SELECT sum(amount) FROM promo_redemptions),0) discounts,
+    COALESCE((SELECT count(*) FROM promo_redemptions pr JOIN orders o ON o.id=pr.order_id WHERE o.status<>'cancelled'),0) redemptions,
+    COALESCE((SELECT sum(amount) FROM promo_redemptions pr JOIN orders o ON o.id=pr.order_id WHERE o.status='done'),0) discounts,
     COALESCE((SELECT sum(CASE WHEN o.status='done' AND o.promo_code IS NOT NULL THEN o.total ELSE 0 END) FROM orders o),0) revenue
     FROM promo_codes`,
       "SELECT p.code, p.used_count, p.max_uses FROM promo_codes p ORDER BY p.used_count DESC, p.id DESC LIMIT 5",
       "SELECT key,value FROM settings",
     ]);
+  const byProduct = Map.groupBy(sizes, (z) => z.product_id);
   const products = active.map((p) => ({
     ...p,
     image: imageUrl(p.image_path),
-    sizes: sizes
-      .filter((z) => z.product_id === p.id)
-      .map(({ id, label, price }) => ({ id, label, price })),
+    sizes: (byProduct.get(p.id) || []).map(
+      ({ id, label, price, unit_cost }) => ({ id, label, price, unit_cost }),
+    ),
     is_available:
       !!p.is_available || (!!p.stop_until && p.stop_until <= Date.now()),
   }));
 
+  const promoMetrics = await db
+    .prepare(
+      "SELECT pr.promo_id, COUNT(*) redemptions, COUNT(DISTINCT CASE WHEN o.status='done' THEN pr.customer_key END) customers, SUM(CASE WHEN o.status='done' THEN pr.amount ELSE 0 END) savings, SUM(CASE WHEN o.status='done' THEN o.total ELSE 0 END) revenue, SUM(CASE WHEN o.status='done' THEN 1 ELSE 0 END) completed,SUM(CASE WHEN o.status='cancelled' THEN 1 ELSE 0 END) cancelled FROM promo_redemptions pr JOIN orders o ON o.id=pr.order_id GROUP BY pr.promo_id",
+    )
+    .all();
+  const metrics = new Map(promoMetrics.map((row) => [row.promo_id, row]));
   for (const p of promos) {
+    p.metrics = metrics.get(p.id) || {};
     p.starts_at ||= p.valid_from;
     p.expires_at ||= p.valid_until;
   }
@@ -48,7 +56,19 @@ async function catalog() {
 }
 const campaignDate = (value) => {
   if (!value) return null;
-  const raw = String(value);
+  const raw = str(value, 35);
+  check(
+    /^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?([zZ]|[+-]\d\d:?\d\d)?$/.test(
+      raw,
+    ),
+    "Sana va vaqtni tekshiring",
+  );
+  const day = raw.slice(0, 10);
+  check(
+    Number.isFinite(Date.parse(day)) &&
+      new Date(day).toISOString().startsWith(day),
+    "Sanani tekshiring",
+  );
   const date = new Date(
     /[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : raw + "+05:00",
   );
@@ -128,6 +148,16 @@ async function modify(b, adminId) {
         "Toifani tanlang",
       );
     if (action === "promo") {
+      for (const flag of [
+        "active",
+        "public_announcement",
+        "paused",
+        "archived",
+        "announce",
+      ])
+        check(b[flag] === undefined || typeof b[flag] === "boolean");
+      for (const scope of ["scope_product_ids", "scope_category_ids"])
+        check(b[scope] === undefined || Array.isArray(b[scope]));
       const code = str(b.code, 24).toUpperCase();
       check(
         /^[A-Z0-9_-]{1,24}$/.test(code),
@@ -154,14 +184,21 @@ async function modify(b, adminId) {
       const scopeCategories = Array.isArray(b.scope_category_ids)
         ? b.scope_category_ids.map(Number)
         : [];
-      for (const pid of scopeProducts)
-        check(
-          await db
-            .prepare("SELECT 1 FROM products WHERE id=? AND sample=0")
-            .get(int(pid, 1)),
-          "Taomni tekshiring",
-        );
-      for (const cid of scopeCategories) await category(cid);
+      check(scopeProducts.length <= 500 && scopeCategories.length <= 100);
+      if (b.banner) await validateImage(b.banner);
+      for (const [ids, sql] of [
+        [scopeProducts, "SELECT id FROM products WHERE sample=0 AND id IN "],
+        [
+          scopeCategories,
+          "SELECT id FROM categories c WHERE NOT EXISTS (SELECT 1 FROM archive_entries ar WHERE ar.kind='categories' AND ar.subject=c.id) AND id IN ",
+        ],
+      ]) {
+        if (!ids.length) continue;
+        const rows = await db
+          .prepare(sql + "(" + ids.map(() => "?").join(",") + ")")
+          .all(...ids.map((id) => int(id, 1)));
+        check(rows.length === ids.length, "Aksiya tarkibini tekshiring");
+      }
       const fields = [
         b.type,
         value,
@@ -203,6 +240,11 @@ async function modify(b, adminId) {
           )
           .run(code, ...fields, Number(b.active !== false), nowIso());
       }
+      await db
+        .prepare(
+          "UPDATE promo_codes SET banner=?,announce=?,revision=revision+1 WHERE code=?",
+        )
+        .run(b.banner || "", Number(b.announce !== false), code);
     } else if (action === "promo-duplicate") {
       const source = await db
         .prepare("SELECT * FROM promo_codes WHERE id=?")
@@ -240,6 +282,9 @@ async function modify(b, adminId) {
           1,
           nowIso(),
         );
+      await db
+        .prepare("UPDATE promo_codes SET banner=?,announce=? WHERE code=?")
+        .run(source.banner, source.announce, code);
     } else if (["promo-pause", "promo-archive"].includes(action)) {
       check(
         await db
@@ -250,7 +295,7 @@ async function modify(b, adminId) {
       );
       await db
         .prepare(
-          `UPDATE promo_codes SET ${action === "promo-pause" ? "paused=CASE WHEN is_active=0 THEN 0 ELSE 1-paused END,is_active=1" : "archived=1,public_announcement=0"} WHERE id=?`,
+          `UPDATE promo_codes SET revision=revision+1,${action === "promo-pause" ? "paused=CASE WHEN is_active=0 THEN 0 ELSE 1-paused END,is_active=1" : "archived=1,public_announcement=0"} WHERE id=?`,
         )
         .run(int(id, 1));
     } else if (action === "stop") {
@@ -323,6 +368,16 @@ async function modify(b, adminId) {
           "INSERT INTO settings(key,value) VALUES('platform_banners',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
         )
         .run(JSON.stringify(r.banners));
+    } else if (action === "delete-combo") {
+      const old = await product();
+      check(
+        old.bundle &&
+          !(await db
+            .prepare("SELECT 1 FROM order_items WHERE product_id=?")
+            .get(id)),
+        "Buyurtmadagi to‘plamni arxivlang",
+      );
+      await db.prepare("DELETE FROM products WHERE id=?").run(id);
     } else if (action === "product") {
       const old = id ? await product() : null;
       await category(b.category_id);
@@ -331,6 +386,35 @@ async function modify(b, adminId) {
           ? await validateImage(b.image)
           : old?.image_path;
       check(pic, "Taom rasmini yuklang");
+      let bundle = old?.bundle;
+      if (b.bundle) {
+        check(
+          Array.isArray(b.bundle.parts) &&
+            b.bundle.parts.length > 0 &&
+            b.bundle.parts.length <= 30,
+        );
+        const parts = b.bundle.parts.map((x) => ({
+          sizeId: int(x.sizeId, 1),
+          qty: int(x.qty, 1, 50),
+        }));
+        const seen = new Set(parts.map((x) => x.sizeId));
+        const visible = (await require("./menu").buildMenu()).products.filter(
+          (p) => !p.components && p.id !== id,
+        );
+        check(
+          seen.size === parts.length &&
+            parts.every((x) =>
+              visible.some((p) => p.sizes.some((z) => z.id === x.sizeId)),
+            ) &&
+            parts.reduce((n, x) => n + x.qty, 0) >= 2,
+          "To‘plam tarkibini tekshiring",
+        );
+        const from = campaignDate(b.bundle.from),
+          to = campaignDate(b.bundle.to);
+        check(!from || !to || from < to);
+        bundle = JSON.stringify({ parts, from, to });
+      }
+      if (bundle) check(b.sizes?.length === 1, "To‘plam narxini kiriting");
       const fields = [
         b.category_id,
         str(b.name, 80),
@@ -357,6 +441,10 @@ async function modify(b, adminId) {
             )
             .get(...fields, nowIso())
         ).id;
+      if (bundle)
+        await db
+          .prepare("UPDATE products SET bundle=? WHERE id=?")
+          .run(bundle, pid);
       check(Array.isArray(b.sizes) && b.sizes.length <= 16);
       const labels = new Set(),
         used = new Set();
