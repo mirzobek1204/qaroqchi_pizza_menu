@@ -118,7 +118,9 @@ async function current(now = Date.now(), rows) {
     automatic: Boolean(cfg.start && cfg.end),
     delivery: true,
     pickup: true,
-    fee: 0, // An explicit platform_config.fee overrides free delivery.
+    fee: 0,
+    deliveryPerKm: 0,
+    deliveryMaxKm: 0,
     free: Number(s.free_delivery_from || 0),
     prep: 0,
     phones: JSON.parse(
@@ -129,9 +131,8 @@ async function current(now = Date.now(), rows) {
     deliveryMinutes: 0,
     address: s.restaurant_address || "Tuman markaziy shifoxonasi yonida",
     mapUrl: "",
-    restaurantLat: s.restaurant_lat || process.env.RESTAURANT_LAT || 41.6900375,
-    restaurantLng:
-      s.restaurant_lng || process.env.RESTAURANT_LNG || 60.739171875,
+    restaurantLat: s.restaurant_lat || process.env.RESTAURANT_LAT || 41.68721,
+    restaurantLng: s.restaurant_lng || process.env.RESTAURANT_LNG || 60.739834,
     instagram: "https://www.instagram.com/qaroqchi_pizza",
     telegram: "https://t.me/qaroqchi_pizza",
     pause: 0,
@@ -140,6 +141,19 @@ async function current(now = Date.now(), rows) {
     banners: [],
     ...cfg,
   };
+  // Existing production deployments adopt the new delivery policy once, until edited.
+  if (
+    process.env.NODE_ENV === "production" &&
+    !Object.hasOwn(cfg, "deliveryPerKm")
+  ) {
+    r.fee = 5000;
+    r.deliveryPerKm = 2500;
+    r.deliveryMaxKm = 10;
+    r.free = 80000;
+    r.restaurantLat = 41.68721;
+    r.restaurantLng = 60.739834;
+    r.mapUrl = "";
+  }
   if (s.platform_banners) r.banners = JSON.parse(s.platform_banners);
   for (const key of ["restaurantLat", "restaurantLng"])
     if (r[key] != null) r[key] = Number(r[key]);
@@ -191,6 +205,8 @@ async function save(b) {
   );
   for (const k of ["fee", "free", "prep", "extra"])
     r[k] = int(b[k], 0, ["prep", "extra"].includes(k) ? 360 : 10000000);
+  r.deliveryPerKm = int(b.deliveryPerKm ?? prior.deliveryPerKm, 0, 100000);
+  r.deliveryMaxKm = int(b.deliveryMaxKm ?? prior.deliveryMaxKm, 0, 100);
   for (const k of ["busy", "pause"])
     r[k] = b[k] === "keep" ? prior[k] : b[k] ? await until(b[k]) : 0;
   r.address = str(b.address, 250, false);

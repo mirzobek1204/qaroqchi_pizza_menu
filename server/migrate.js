@@ -153,5 +153,7 @@ module.exports = function migrate() {
           )
           .replace("GREATEST(", "MAX("),
       );
+    if (!hasColumn("orders", "delivery_meters"))
+      db.exec("ALTER TABLE orders ADD COLUMN delivery_meters INTEGER");
   });
 };

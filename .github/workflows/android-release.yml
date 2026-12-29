@@ -1,0 +1,47 @@
+name: Signed Android release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    environment: android-release
+    env:
+      KEYSTORE_BASE64: ${{ secrets.QP_ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.QP_ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Build APK with existing signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          umask 077
+          key="$(mktemp)" pass="$(mktemp)"
+          trap 'rm -f "$key" "$pass"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          printf '%s' "$KEYSTORE_PASSWORD" > "$pass"
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" KEYSTORE="$key" PASS_FILE="$pass" bash android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Qaroqchi-Pizza-v2.0.2
+          path: Qaroqchi-Pizza-v2.0.2.apk
+      - name: Publish draft release (after real-device validation, publish manually)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.0.2 Qaroqchi-Pizza-v2.0.2.apk --draft --target "$GITHUB_SHA" --title "Qaroqchi Pizza v2.0.2" --notes "Build 6. Satellite maps, delivery quotes, promo recommendations, keyboard layout and server-driven storefront. Verify on a phone before publishing."

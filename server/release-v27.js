@@ -1,5 +1,5 @@
 "use strict";
-const { ready } = require("./pg-migrate");
+const { ready, upgrade } = require("./pg-migrate");
 
 // One release, one existing service. Never provision an empty database at startup.
 async function prepare(db, env = process.env) {
@@ -13,8 +13,12 @@ async function prepare(db, env = process.env) {
     "SELECT version FROM qaroqchi.schema_migrations ORDER BY version",
   );
   const versions = rows.map((r) => r.version).join(",");
-  if (versions !== "1,2,3,4") {
+  if (!["1,2,3,4", "1,2,3,4,5"].includes(versions)) {
     throw Error("Unexpected schema history");
+  }
+  if (versions === "1,2,3,4") {
+    await ready(db, true);
+    await db.tx(async (c) => upgrade(c, "delivery-v5"));
   }
   await ready(db);
   const initial = env.QP_INITIAL_ADMIN_SCRYPT;

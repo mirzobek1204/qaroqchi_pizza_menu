@@ -624,16 +624,64 @@ dialog.order-page[open] {
   background: #54131d;
   color: white;
 }
-.promo-spotlight-info, .promo-spotlight-actions {
+.promo-spotlight-info,
+.promo-spotlight-actions {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.promo-spotlight-info { flex: 1 1 180px; min-width: 0; }
-.promo-spotlight-info > div { min-width: 0; overflow-wrap: anywhere; }
-.promo-spotlight-info small { display: block; color: #ffe2bc; }
-.promo-spotlight-info svg { color: #ffd447; flex-shrink: 0; }
-.promo-spotlight-actions { flex-wrap: wrap; }
-.promo-spotlight-actions .gold { background: #ffd447; color: #351019; }
-.promo-spotlight-actions .plain { color: white; }
-.offers-zone { scroll-margin-top: 100px; }
+.promo-spotlight-info {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.promo-spotlight-info > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.promo-spotlight-info small {
+  display: block;
+  color: #ffe2bc;
+}
+.promo-spotlight-info svg {
+  color: #ffd447;
+  flex-shrink: 0;
+}
+.promo-spotlight-actions {
+  flex-wrap: wrap;
+}
+.promo-spotlight-actions .gold {
+  background: #ffd447;
+  color: #351019;
+}
+.promo-spotlight-actions .plain {
+  color: white;
+}
+.offers-zone {
+  scroll-margin-top: 100px;
+}
+
+/* Keyboard-safe checkout. Scroll the focused field into the visible WebView. */
+dialog.order-page[open] {
+  height: var(--visible-height, 100dvh);
+  scroll-padding-block: 24px 90px;
+}
+dialog.keyboard-editing .sticky {
+  position: static;
+}
+dialog.keyboard-editing input,
+dialog.keyboard-editing textarea {
+  scroll-margin-block: 24px;
+}
+#promo-options > .between {
+  background: #fff;
+  border: 1px solid #ebdfbe;
+  border-radius: 12px;
+  padding: 10px;
+}
+#promo-options small {
+  display: block;
+}
+#delivery-estimate {
+  color: #176c49;
+  font-weight: 650;
+}

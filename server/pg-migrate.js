@@ -19,7 +19,27 @@ const v4 = fs
   .readFileSync(path.join(__dirname, "migrations/004.sql"), "utf8")
   .replaceAll("\r\n", "\n");
 const fourthChecksum = createHash("sha256").update(v4).digest("hex");
+const v5 = fs
+  .readFileSync(path.join(__dirname, "migrations/005.sql"), "utf8")
+  .replaceAll("\r\n", "\n");
+const fifthChecksum = createHash("sha256").update(v5).digest("hex");
 async function upgrade(client, origin) {
+  await upgradeV4(client, origin);
+  const row = (
+    await client.query("SELECT checksum FROM schema_migrations WHERE version=5")
+  ).rows[0];
+  if (row) {
+    check(row.checksum === fifthChecksum);
+    return "unchanged";
+  }
+  await client.query(v5);
+  await client.query(
+    "INSERT INTO schema_migrations(version,checksum,origin) VALUES(5,$1,$2)",
+    [fifthChecksum, origin],
+  );
+  return "upgraded";
+}
+async function upgradeV4(client, origin) {
   await upgradeV3(client, origin);
   const row = (
     await client.query("SELECT checksum FROM schema_migrations WHERE version=4")
@@ -200,7 +220,13 @@ async function migrate(db, source, origin = "fresh") {
       products: { bundle: null },
       product_sizes: { unit_cost: null },
       order_items: { cost: null, variant: null, components: null },
-      orders: { bonus_used: 0, refunded: 0, reward: 0, reward_days: 0 },
+      orders: {
+        delivery_meters: null,
+        bonus_used: 0,
+        refunded: 0,
+        reward: 0,
+        reward_days: 0,
+      },
     })) {
       source.rows[name] = source.rows[name].map((row) => ({
         ...defaults,
@@ -215,7 +241,7 @@ async function migrate(db, source, origin = "fresh") {
     return "verified";
   });
 }
-async function ready(db) {
+async function ready(db, previous = false) {
   const row = (
     await db.query(
       "SELECT checksum FROM " +
@@ -236,5 +262,10 @@ async function ready(db) {
     "SELECT checksum FROM " + db.schema + ".schema_migrations WHERE version=4",
   );
   check(fourth.rows[0]?.checksum === fourthChecksum);
+  if (previous) return;
+  const fifth = await db.query(
+    "SELECT checksum FROM " + db.schema + ".schema_migrations WHERE version=5",
+  );
+  check(fifth.rows[0]?.checksum === fifthChecksum);
 }
-module.exports = { snapshot, verify, migrate, ready, checksum };
+module.exports = { snapshot, verify, migrate, ready, checksum, upgrade };

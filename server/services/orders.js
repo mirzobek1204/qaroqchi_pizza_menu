@@ -2,6 +2,7 @@ const { db, nowIso, tx, pg } = require("../db");
 const { token, hash } = require("./auth");
 const { check, str, int, local } = require("./settings");
 const { buildMenu, checkPromo } = require("./menu");
+const { delivery: deliveryQuote, finalFee } = require("./delivery");
 function accountOwner(owner) {
   return owner?.startsWith("customer:") ? Number(owner.slice(9)) : null;
 }
@@ -102,7 +103,7 @@ async function orders(owner, options = {}) {
     .prepare(
       "SELECT " +
         (selected ||
-          "id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code,bonus_used,refunded") +
+          "id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code,bonus_used,refunded,delivery_meters") +
         (!owner && !options.analytics
           ? ", CASE WHEN EXISTS (SELECT 1 FROM activity a WHERE a.subject=o.id AND a.action='order_seen') THEN 1 ELSE 0 END AS admin_seen"
           : "") +
@@ -238,8 +239,8 @@ async function quote(b, customerId) {
         .all(customerKey, phone)
     ).map((x) => [x.promo_id, x.n]),
   );
-  const baseline =
-    b.mode === "pickup" || (r.free && subtotal >= r.free) ? 0 : r.fee;
+  const shipping = await deliveryQuote(r, b);
+  const baseline = finalFee(r, shipping.fee, subtotal);
   const calculate = async (code, row) => {
     const result = await checkPromo(code, {
       row,
@@ -259,10 +260,7 @@ async function quote(b, customerId) {
         message: "Ushbu promokod uchun minimal buyurtma summasi yetarli emas.",
       };
     const { discount, free } = discountFor(promo, lines);
-    const fee =
-      b.mode === "pickup" || free || (r.free && subtotal - discount >= r.free)
-        ? 0
-        : r.fee;
+    const fee = finalFee(r, shipping.fee, subtotal - discount, free);
     const savings = discount + baseline - fee;
     return {
       code,
@@ -283,6 +281,7 @@ async function quote(b, customerId) {
     ? options.find((c) => c.code === code) || (await calculate(code))
     : null;
   return {
+    shipping,
     options: options.sort((a, b) => (b.savings || 0) - (a.savings || 0)),
     selected,
   };
@@ -386,10 +385,8 @@ async function create(owner, b, reqCustomerId = null) {
         .run(code);
       check(updated.changes === 1, "Promokod limiti tugagan", 409);
     }
-    const fee =
-      !delivery || free || (r.free && subtotal - discount >= r.free)
-        ? 0
-        : r.fee;
+    const shipping = await deliveryQuote(r, b, true);
+    const fee = finalFee(r, shipping.fee, subtotal - discount, free);
     check(
       subtotal >= r.minimum,
       "Minimal buyurtma " + r.minimum + " so‘m",
@@ -417,8 +414,8 @@ async function create(owner, b, reqCustomerId = null) {
     const id = (
       await db
         .prepare(
-          `INSERT INTO orders(public_token,order_day,order_seq,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,subtotal,discount,delivery_fee,total,promo_code,created_at,updated_at,owner,request_key,digest,mode,customer_id)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+          `INSERT INTO orders(public_token,order_day,order_seq,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,subtotal,discount,delivery_fee,total,promo_code,created_at,updated_at,owner,request_key,digest,mode,customer_id,delivery_meters)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
         )
         .get(
           token(),
@@ -447,6 +444,7 @@ async function create(owner, b, reqCustomerId = null) {
           digest,
           mode,
           reqCustomerId,
+          shipping.meters,
         )
     ).id;
     if (used || reward)
@@ -492,8 +490,8 @@ async function create(owner, b, reqCustomerId = null) {
           id,
           owner,
           customerKey,
-          free && delivery && !(r.free && subtotal >= r.free)
-            ? r.fee
+          free && delivery && !(r.free && subtotal - discount >= r.free)
+            ? shipping.fee
             : discount,
           now,
           code,
