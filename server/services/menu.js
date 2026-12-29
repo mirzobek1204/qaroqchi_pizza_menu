@@ -152,7 +152,7 @@ async function checkPromo(rawCode, context = {}) {
   if (status === "expired") return fail("Promokod muddati tugagan");
   if (status === "limit") return fail("Promokod limiti tugagan");
 
-  if (p.per_customer_limit && context.customerKey) {
+  if (context.customerKey) {
     const used = context.usage
       ? context.usage.get(p.id) || 0
       : (
@@ -162,8 +162,10 @@ async function checkPromo(rawCode, context = {}) {
             )
             .get(p.id, context.customerKey, context.phone || "")
         ).n;
-    if (used >= p.per_customer_limit)
-      return fail("Siz bu promokoddan foydalanish limitiga yetdingiz");
+    if (used >= 1)
+      return fail(
+        "Bu promokoddan ushbu telefon raqami yoki akkaunt orqali avval foydalanilgan",
+      );
   }
   const productIds = parseIds(p.scope_product_ids);
   const categoryIds = parseIds(p.scope_category_ids);
@@ -210,6 +212,7 @@ function publicCampaigns(rows) {
       productIds: parseIds(p.scope_product_ids),
       categoryIds: parseIds(p.scope_category_ids),
       status: "active",
+      per_customer_limit: 1,
       expires_at: p.expires_at || p.valid_until,
       max_discount: p.max_discount || 0,
     }));

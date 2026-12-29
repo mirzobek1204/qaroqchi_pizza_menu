@@ -103,6 +103,9 @@ async function orders(owner, options = {}) {
       "SELECT " +
         (selected ||
           "id,order_number,customer_name,phone,address,entrance,apartment,landmark,lat,lng,comment,payment_method,status,ready,cancel_reason,subtotal,discount,delivery_fee,total,created_at,updated_at,mode,customer_id,promo_code,bonus_used,refunded") +
+        (!owner && !options.analytics
+          ? ", CASE WHEN EXISTS (SELECT 1 FROM activity a WHERE a.subject=o.id AND a.action='order_seen') THEN 1 ELSE 0 END AS admin_seen"
+          : "") +
         children +
         " FROM orders o" +
         query +

@@ -12,7 +12,7 @@
     "seed": "node server/seed.js",
     "admin": "node server/admin.js",
     "backup": "node server/backup.js",
-    "test": "node --test test/api.test.js test/v23.test.js test/continuation.test.js test/hours.test.js test/reports.test.js test/management.test.js test/v30.test.js test/active-order.test.js",
+    "test": "node --test test/api.test.js test/v23.test.js test/continuation.test.js test/hours.test.js test/reports.test.js test/management.test.js test/v30.test.js test/active-order.test.js test/admin-alarm-promo.test.js",
     "test:relay": "node test/relay.js",
     "e2e:latency": "node test/latency.js",
     "e2e:recovery": "node test/recovery.js",
@@ -39,7 +39,8 @@
     "e2e:promo": "node test/promo-browser.js",
     "e2e:v30": "node test/v30-browser.js",
     "e2e:fast": "node test/fast-browser.js",
-    "e2e:indicator": "node test/order-indicator-browser.js"
+    "e2e:indicator": "node test/order-indicator-browser.js",
+    "e2e:alarm": "node test/admin-alarm-browser.js"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.8",

@@ -169,7 +169,6 @@ function alerts(render) {
       const last = read("alerts", {}),
         now = Date.now();
       const fresh = pending.some((id) => !last.ids?.includes(id));
-      if (!test && !fresh) return;
       const due = Math.max(
         last.end || 0,
         test || fresh ? 0 : (last.time || 0) + interval,
@@ -190,7 +189,7 @@ function alerts(render) {
               end,
             },
       );
-      if (test) schedule(end - now);
+      schedule(test ? end - now : Math.max(interval, end - now));
     };
     try {
       if (navigator.locks)

@@ -169,10 +169,17 @@ test("Admin reporting, audit history, paging, review distribution and XLSX conte
     max_uses: 2,
     per_customer_limit: 2,
   });
+  await request("admin/catalog", {
+    action: "promo",
+    code: "QA11",
+    type: "percent",
+    value: 10,
+    minimum: 0,
+  });
   for (let n = 0; n < 2; n++) {
     const sale = await request(
       "orders",
-      { ...order(), promo: "QA10", total: 81000 },
+      { ...order(), promo: n ? "QA11" : "QA10", total: 81000 },
       201,
       buyer,
     );
@@ -189,7 +196,10 @@ test("Admin reporting, audit history, paging, review distribution and XLSX conte
   const actual = await request("admin/analytics?period=today");
   assert.equal(actual.stats.returning, 1);
   assert.equal(actual.discount, 18000);
-  assert.deepEqual(actual.charts.promos, [["QA10", 2]]);
+  assert.deepEqual(actual.charts.promos.sort(), [
+    ["QA10", 1],
+    ["QA11", 1],
+  ]);
   assert.equal(actual.revenue, 252000);
   const product = (await request("admin/catalog")).products.find(
     (p) => p.id === 1,

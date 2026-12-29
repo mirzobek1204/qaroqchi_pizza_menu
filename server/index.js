@@ -470,6 +470,31 @@ app.get(
     res.json(order);
   }),
 );
+app.post(
+  "/api/admin/orders/:id/seen",
+  wrap(async (req, res) => {
+    const id = settings.int(Number(req.params.id), 1);
+    const changed = await tx(async () => {
+      const order = await db
+        .prepare("SELECT id,status FROM orders WHERE id=?")
+        .get(id);
+      settings.check(order, "Topilmadi", 404);
+      if (
+        order.status !== "new" ||
+        (await db
+          .prepare(
+            "SELECT 1 FROM activity WHERE subject=? AND action='order_seen' LIMIT 1",
+          )
+          .get(id))
+      )
+        return false;
+      await record("order_seen", id, req.adminId);
+      return true;
+    });
+    if (changed) notify("order_seen", id);
+    res.json({ ok: true });
+  }),
+);
 app.get(
   "/api/admin/reviews",
   wrap(async (req, res) =>

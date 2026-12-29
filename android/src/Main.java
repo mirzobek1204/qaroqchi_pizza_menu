@@ -82,7 +82,7 @@ public final class Main extends Activity {
     v.setPadding(s.left,s.top,s.right,s.bottom);return WindowInsets.CONSUMED;
   });
   WebSettings w=web.getSettings();
-  w.setUserAgentString(w.getUserAgentString()+" QaroqchiPizza/2.0.0 (com.qaroqchipizza.app)");
+  w.setUserAgentString(w.getUserAgentString()+" QaroqchiPizza/2.0.1 (com.qaroqchipizza.app)");
   w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setGeolocationEnabled(true);
   w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);

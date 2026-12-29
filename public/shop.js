@@ -426,6 +426,31 @@ function activeOffers() {
   );
 }
 const promoKey = (c) => c.id + "-" + c.revision;
+function promoSpotlight() {
+  const root = $("#promo-spotlight");
+  if (!root) return;
+  const campaigns = activeOffers();
+  root.hidden = !campaigns.length;
+  if (!campaigns.length) {
+    root.innerHTML = "";
+    return;
+  }
+  const c = campaigns[0];
+  const discount =
+    c.type === "percent"
+      ? c.value + "% chegirma"
+      : c.type === "fixed"
+        ? money(c.value) + " chegirma"
+        : "Yetkazish bepul";
+  const content = `<div class="promo-spotlight-info">${icon("tag", 23)}<div><b>${esc(discount)} · ${esc(c.code)}</b><small>${c.min_subtotal ? "Kamida " + money(c.min_subtotal) + " · " : ""}Har bir raqamga 1 marta</small></div></div><div class="promo-spotlight-actions">${btn("use-promo:" + c.code, "Qo‘llash", "gold")}${btn("show-promos", campaigns.length > 1 ? "Barcha (" + campaigns.length + ")" : "Batafsil", "plain")}</div>`;
+  if (
+    root.dataset.promo !== promoKey(c) + ":" + campaigns.length ||
+    root.innerHTML === ""
+  ) {
+    root.dataset.promo = promoKey(c) + ":" + campaigns.length;
+    root.innerHTML = content;
+  }
+}
 function campaignMarkup() {
   const campaigns = activeOffers();
   if (!campaigns.length) return "";
@@ -519,7 +544,10 @@ async function applyOffer(code) {
 }
 function startCampaignTimers() {
   clearInterval(promoCampaignTimer);
-  const tick = () =>
+  const tick = () => {
+    promoSpotlight();
+    if (!activeOffers().some((c) => c.expires_at))
+      clearInterval(promoCampaignTimer);
     $$(".campaign-card").forEach((card) => {
       const end = Date.parse(card.dataset.expires);
       const out = $(".campaign-countdown", card);
@@ -541,8 +569,9 @@ function startCampaignTimers() {
         ? `Tugashiga ${h} soat ${m} daqiqa ${s} soniya`
         : "Muddati tugagan";
     });
+  };
   tick();
-  if ($(".campaign-card[data-expires]:not([data-expires=''])"))
+  if (activeOffers().some((c) => c.expires_at))
     promoCampaignTimer = setInterval(tick, 1000);
 }
 function sizes(p) {
@@ -652,6 +681,7 @@ function showCategories() {
   );
 }
 function render() {
+  promoSpotlight();
   updateBadge();
   setNavigation();
   $(".hearts").classList.toggle("liked", onlyFav);
@@ -1572,6 +1602,19 @@ actions(async (a, x, y, b) => {
   if (a === "dismiss-promo") {
     save("seen-" + x, true);
     render();
+    return;
+  }
+  if (a === "show-promos") {
+    closeSheet();
+    cat = 0;
+    onlyFav = false;
+    query = "";
+    $("#search").value = "";
+    render();
+    $(".offers-zone")?.scrollIntoView({
+      block: "start",
+      behavior: motion.matches ? "instant" : "smooth",
+    });
     return;
   }
   if (a === "slide-promo") {

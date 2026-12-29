@@ -407,7 +407,7 @@ test("Concurrent guest sessions share a phone quota independent of global capaci
       order({ code, phone: "+998901110099" }),
       guests[(first + 2) % 3],
     );
-  assert.match((await probe()).data.selected.message, /limit/i);
+  assert.match((await probe()).data.selected.message, /avval foydalanilgan/i);
   assert.equal(
     (
       await call(

@@ -305,7 +305,7 @@ function handleError(e) {
 }
 function soundForm() {
   const { volume, mute, enabled, tone } = audio.state();
-  return `<div class="stack"><h3>Bildirishnomalar</h3><small>Har bir yangi buyurtma uchun bir marta signal beriladi. Brauzerni ochiq saqlang.</small>${select("tone", "Signal", Object.entries(tones), tone)}<label>Ovoz balandligi <output>${volume}%</output><input type="range" name="volume" value="${volume}" min="0" max="100"></label><div class="row">${btn(enabled && !mute ? "mute" : "enable", !enabled || mute ? "Ovozni yoqish" : "Ovozni o‘chirish", "light")}${btn("test", "Ovozni sinash", "primary")}</div></div>`;
+  return `<div class="stack"><h3>Bildirishnomalar</h3><small>Yangi buyurtma ochib ko‘rilmaguncha signal har 3 soniyada takrorlanadi. Brauzerni ochiq saqlang.</small>${select("tone", "Signal", Object.entries(tones), tone)}<label>Ovoz balandligi <output>${volume}%</output><input type="range" name="volume" value="${volume}" min="0" max="100"></label><div class="row">${btn(enabled && !mute ? "mute" : "enable", !enabled || mute ? "Ovozni yoqish" : "Ovozni o‘chirish", "light")}${btn("test", "Ovozni sinash", "primary")}</div></div>`;
 }
 function orderActions(o) {
   return `<div id="order-actions">${Object.entries(
@@ -340,7 +340,11 @@ function orderLines(o) {
   });
 }
 function orderAlerts() {
-  audio.set(waiting().map((o) => String(o.id) + "-" + o.created_at));
+  audio.set(
+    waiting()
+      .filter((o) => !o.admin_seen)
+      .map((o) => String(o.id) + "-" + o.created_at),
+  );
   badges();
 }
 function updateRows(o) {

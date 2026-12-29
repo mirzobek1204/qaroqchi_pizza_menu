@@ -289,7 +289,7 @@ function promoForm(id) {
         ["free_delivery", "Bepul yetkazish"],
       ],
       p.type || "percent",
-    )}${field("value", "Chegirma miqdori", p.value ?? "", 'type="number" min="0" max="10000000" required')}${field("max_discount", "Maksimal chegirma (0 — cheksiz)", p.max_discount || 0, 'type="number" min="0" max="10000000" required')}${field("minimum", "Minimal buyurtma summasi", p.min_subtotal || 0, 'type="number" min="0" required')}<div class="row">${field("starts_at", "Boshlanish · Toshkent", localDate(p.starts_at), 'type="datetime-local"')}${field("expires_at", "Tugash · Toshkent", localDate(p.expires_at), 'type="datetime-local"')}</div><div class="row">${field("max_uses", "Jami limit (0 — cheksiz)", p.max_uses || 0, 'type="number" min="0" required')}${field("per_customer_limit", "Mijoz limiti (0 — cheksiz)", p.per_customer_limit || 0, 'type="number" min="0" required')}</div><label>Mahsulotlar bo‘yicha cheklash<select name="scope_products" multiple size="4">${productOptions}</select></label><label>Toifalar bo‘yicha cheklash<select name="scope_categories" multiple size="3">${categoryOptions}</select></label><label>Aksiya rasmi<input type="file" name="file" accept="image/png,image/webp,image/jpeg"></label>${toggle("public_announcement", "Ommaviy aksiya", p.public_announcement)}${toggle("announce", "Yangi aksiya haqida xabar berish", p.announce ?? true)}${select(
+    )}${field("value", "Chegirma miqdori", p.value ?? "", 'type="number" min="0" max="10000000" required')}${field("max_discount", "Maksimal chegirma (0 — cheksiz)", p.max_discount || 0, 'type="number" min="0" max="10000000" required')}${field("minimum", "Minimal buyurtma summasi", p.min_subtotal || 0, 'type="number" min="0" required')}<div class="row">${field("starts_at", "Boshlanish · Toshkent", localDate(p.starts_at), 'type="datetime-local"')}${field("expires_at", "Tugash · Toshkent", localDate(p.expires_at), 'type="datetime-local"')}</div><div class="row">${field("max_uses", "Jami limit (0 — cheksiz)", p.max_uses || 0, 'type="number" min="0" required')}${field("per_customer_limit", "Har bir telefon raqamiga", 1, 'type="number" readonly')}</div><label>Mahsulotlar bo‘yicha cheklash<select name="scope_products" multiple size="4">${productOptions}</select></label><label>Toifalar bo‘yicha cheklash<select name="scope_categories" multiple size="3">${categoryOptions}</select></label><label>Aksiya rasmi<input type="file" name="file" accept="image/png,image/webp,image/jpeg"></label>${toggle("public_announcement", "Sayt va ilovada ko‘rsatish", p.public_announcement ?? true)}${toggle("announce", "Yangi aksiya haqida xabar berish", p.announce ?? true)}${select(
       "state",
       "Nashr holati",
       [
@@ -474,6 +474,14 @@ actions(async (a, x, y, b) => {
     sheet(
       `<div class="stack order-detail"><div class="between"><h2>#${esc(order.order_number)}</h2>${statusTag(order)}</div><p>${esc(order.customer_name)} · <a class="red" href="tel:${esc(order.phone)}">${esc(order.phone)}</a></p><small>${dateTime(order.created_at)} · ${money(order.total)}</small><p>${order.mode === "pickup" ? "Olib ketish" : "Yetkazish"}</p>${order.mode === "delivery" ? `<div class="box stack"><b>Manzil</b><span>${esc([order.address, order.entrance && "Kirish joyi " + order.entrance, order.apartment && "Xonadon " + order.apartment, order.landmark && "Mo‘ljal — " + order.landmark].filter(Boolean).join(" · "))}</span>${order.lat != null ? `<small>${Number(order.lat)}, ${Number(order.lng)}</small><div id="delivery-map"></div><a class="btn primary" href="${esc(QaroqchiMaps.navigation(order.lat, order.lng, "google"))}&amp;dir_action=navigate" target="_blank" rel="noopener">Yo‘lga chiqish</a><div class="row" style="flex-wrap:wrap">${btn("copy-address:" + order.id, "Manzilni nusxalash", "light")}${["google", "yandex"].map((provider) => `<a class="btn light" target="_blank" rel="noopener" href="${esc(QaroqchiMaps.navigation(order.lat, order.lng, provider))}">${provider === "google" ? "Google Maps" : "Yandex Maps"}</a>`).join("")}</div>` : ""}${order.comment ? `<small>Izoh: ${esc(order.comment)}</small>` : ""}</div>` : ""}<div class="stack">${orderLines(order)}</div>${orderActions(order)}</div>`,
     );
+    if (order.status === "new" && !order.admin_seen) {
+      await api("admin/orders/" + order.id + "/seen", {});
+      // SSE updates other admin devices; suppress locally immediately after confirmation.
+      const current = all.find((o) => o.id === order.id);
+      if (current) current.admin_seen = 1;
+      if (detailOrder?.id === order.id) detailOrder.admin_seen = 1;
+      orderAlerts();
+    }
     if ($("#delivery-map")) {
       const map = QaroqchiMaps.mount($("#delivery-map"), {
         coords: [order.lng, order.lat],
@@ -754,7 +762,7 @@ document.addEventListener("submit", async (e) => {
         starts_at: v.starts_at,
         expires_at: v.expires_at,
         max_uses: +v.max_uses,
-        per_customer_limit: +v.per_customer_limit,
+        per_customer_limit: 1,
         scope_product_ids: selectedProducts,
         scope_category_ids: selectedCategories,
         title: v.title,

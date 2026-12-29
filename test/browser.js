@@ -169,11 +169,13 @@ async function run() {
     await wait(b, ".metrics");
     await click(b, "enable");
     await a.waitForTimeout(3300);
-    assert.equal(rings.length, 1);
+    assert.ok(rings.length >= 2);
     await click(a, "advance:1:accepted");
     await wait(shop, ".ticket .accepted");
+    await a.waitForTimeout(500);
+    const acceptedRings = rings.length;
     await a.waitForTimeout(3500);
-    assert.equal(rings.length, 1);
+    assert.equal(rings.length, acceptedRings);
     console.log("Accepted, no new sound after 3.5s");
     for (const status of ["preparing", "ready", "delivering", "done"]) {
       await click(a, "advance:1:" + status);
@@ -238,8 +240,9 @@ async function run() {
     );
     await take(a, "dashboard-desktop");
     // Keep one new order pending while another is rejected. Then cancel from the guest session.
-    const submitOrder = async () => {
-      const response = await customer.request.post(url + "/api/orders", {
+    const submitOrder = async (ctx = customer) => {
+      await ctx.request.get(url + "/api/menu");
+      const response = await ctx.request.post(url + "/api/orders", {
         data: {
           name: "Test",
           phone: "+998900000000",
@@ -257,19 +260,20 @@ async function run() {
     const initial = rings.length;
     const one = await submitOrder();
     await a.waitForTimeout(1200);
-    const two = await submitOrder();
+    const secondGuest = await browser.newContext();
+    const two = await submitOrder(secondGuest);
     await a.waitForTimeout(1300);
-    assert.equal(rings.length, initial + 2);
+    assert.ok(rings.length >= initial + 2);
     await click(a, "reject:" + one);
     await a.fill("[name=reason]", "Sinov");
     await a.click("#reject [type=submit]");
     await wait(a, ".ordergrid .cancelled");
     await a.waitForTimeout(3500);
     const n = rings.length;
-    assert.equal(n, initial + 2);
+    assert.ok(n > initial + 2);
     assert.ok(
       (
-        await customer.request.post(url + "/api/orders/" + two + "/cancel", {
+        await secondGuest.request.post(url + "/api/orders/" + two + "/cancel", {
           data: {},
         })
       ).ok(),
@@ -278,8 +282,9 @@ async function run() {
     await a.waitForTimeout(3400);
     assert.equal(rings.length, n);
     console.log(
-      "One sound per order, including after rejection or cancellation",
+      "Repeated alarm until all unseen orders are acknowledged or cancelled",
     );
+    await secondGuest.close();
     await click(a, "tab:menu");
     await click(a, "edit:1");
     await a.fill("[name=name]", "Sinov Mix");

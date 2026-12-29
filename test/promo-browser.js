@@ -54,6 +54,14 @@ const start = require("./fixture");
     const count = () => customer.locator(".campaign-card").count();
     await customer.waitForSelector(".campaign-card:has-text('PUBLIC')");
     assert.equal(await count(), 1);
+    assert.match(
+      await customer.locator("#promo-spotlight").innerText(),
+      /PUBLIC/,
+    );
+    assert.match(
+      await customer.locator("#promo-spotlight").innerText(),
+      /Har bir raqamga 1 marta/,
+    );
     assert.equal(await customer.locator(".announcement").count(), 0);
     await customer.waitForSelector(".campaign-card:has-text('TIMED')");
     await customer.waitForSelector(".announcement");

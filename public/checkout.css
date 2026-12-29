@@ -611,3 +611,29 @@ dialog.order-page[open] {
   border-radius: 14px;
   margin: 12px 0;
 }
+
+#promo-spotlight:not([hidden]) {
+  margin: 12px 0;
+  border-radius: 14px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #54131d;
+  color: white;
+}
+.promo-spotlight-info, .promo-spotlight-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.promo-spotlight-info { flex: 1 1 180px; min-width: 0; }
+.promo-spotlight-info > div { min-width: 0; overflow-wrap: anywhere; }
+.promo-spotlight-info small { display: block; color: #ffe2bc; }
+.promo-spotlight-info svg { color: #ffd447; flex-shrink: 0; }
+.promo-spotlight-actions { flex-wrap: wrap; }
+.promo-spotlight-actions .gold { background: #ffd447; color: #351019; }
+.promo-spotlight-actions .plain { color: white; }
+.offers-zone { scroll-margin-top: 100px; }

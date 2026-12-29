@@ -39,6 +39,7 @@ async function catalog() {
     .all();
   const metrics = new Map(promoMetrics.map((row) => [row.promo_id, row]));
   for (const p of promos) {
+    p.per_customer_limit = 1;
     p.metrics = metrics.get(p.id) || {};
     p.starts_at ||= p.valid_from;
     p.expires_at ||= p.valid_until;
@@ -207,7 +208,7 @@ async function modify(b, adminId) {
         startsAt,
         expiresAt,
         int(b.max_uses || 0),
-        int(b.per_customer_limit || 0),
+        1,
         JSON.stringify(scopeProducts),
         JSON.stringify(scopeCategories),
         Number(b.public_announcement === true),
@@ -271,7 +272,7 @@ async function modify(b, adminId) {
           source.starts_at || source.valid_from,
           source.expires_at || source.valid_until,
           source.max_uses,
-          source.per_customer_limit,
+          1,
           source.scope_product_ids,
           source.scope_category_ids,
           source.public_announcement,
