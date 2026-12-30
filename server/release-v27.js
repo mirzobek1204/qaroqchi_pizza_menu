@@ -10,10 +10,19 @@ async function prepare(db, env = process.env) {
   )
     return ready(db);
   const { rows } = await db.query(
-    "SELECT version FROM qaroqchi.schema_migrations ORDER BY version",
+    "SELECT version,checksum FROM qaroqchi.schema_migrations ORDER BY version",
   );
   const versions = rows.map((r) => r.version).join(",");
-  if (versions !== "1,2,3,4") {
+  // 005 only adds columns with defaults or nullable values and indexes.
+  // Continue serving 004 during rollout and support restarts after expansion.
+  if (
+    versions !== "1,2,3,4" &&
+    !(
+      versions === "1,2,3,4,5" &&
+      rows[4].checksum ===
+        "2c91aa50b24f0b34ce2ac434652712dc07535ea8bc3749fda2ba9e811601f43b"
+    )
+  ) {
     throw Error("Unexpected schema history");
   }
   await ready(db);

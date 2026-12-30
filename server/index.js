@@ -97,6 +97,9 @@ app.get("/audio/new-order.mp3", (req, res, next) => {
 app.get("/healthz", async (req, res) => {
   try {
     await db.prepare("SELECT 1 FROM settings LIMIT 1").get();
+    res.set("X-Qaroqchi-Version", require("../package.json").version);
+    if (/^[0-9a-f]{40}$/.test(process.env.RENDER_GIT_COMMIT || ""))
+      res.set("X-Qaroqchi-Revision", process.env.RENDER_GIT_COMMIT);
     res.json({ ok: true });
   } catch {
     res.status(503).json({ ok: false });
